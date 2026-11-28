@@ -23,7 +23,8 @@ object ScoreboardFileAnalyzer : FileAnalyseHandler {
     ): AnalyzingResult {
         val analyzingResult = StringRangeTreeJsonResourceAnalyzer.analyze(
             file,
-            languageServer,,
+            languageServer,
+            documentSymbolAccess,
             stopInfo,
             ServerScoreboardStorageFileSystem.OBJECTIVE_CODEC
         )

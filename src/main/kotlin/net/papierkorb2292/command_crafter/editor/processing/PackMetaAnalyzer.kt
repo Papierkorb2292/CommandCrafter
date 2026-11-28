@@ -61,7 +61,8 @@ class PackMetaAnalyzer(clientsideLanguageMetadataSection: MetadataSectionType<*>
         }
         val analyzingResult = StringRangeTreeJsonResourceAnalyzer.analyze(
             file,
-            languageServer,,
+            languageServer,
+            documentSymbolAccess,
             stopInfo,
             decoder
         )

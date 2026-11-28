@@ -19,7 +19,7 @@ object FileTypeDispatchingAnalyzer : FileAnalyseHandler {
         documentSymbolAccess: ImmutableSymbolAccess,
         stopInfo: StopInfo?
     ): AnalyzingResult {
-        return getAnalyzer(file)!!.analyze(file, languageServer,, stopInfo)
+        return getAnalyzer(file)!!.analyze(file, languageServer, documentSymbolAccess, stopInfo)
     }
 
     override fun addSymbolTypes() {

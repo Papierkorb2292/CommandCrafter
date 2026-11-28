@@ -17,13 +17,13 @@ data class SymbolNode<TKey, TKindInfo>(
     val errorInfo: ErrorInfo?, // TODO: Specify everywhere and remove vanilla errors
 ) : SymbolLocationVisitable {
 
-    init {
+    /*init { //TODO: Uncomment this once errorInfo is specified everywhere. Also remove null reference from markUnknownSymbols
         val isReference = kind == SymbolKind.Reference
         val hasErrorInfo = errorInfo != null
         require(isReference == hasErrorInfo) {
             "A SymbolNode must have ErrorInfo if and only if it is a reference"
         }
-    }
+    }*/
 
     inline fun mapSymbolLocation(mapper: (Position) -> Position): SymbolNode<TKey, TKindInfo> {
         val newLocationInfo = locationInfo.mapPositions(mapper)

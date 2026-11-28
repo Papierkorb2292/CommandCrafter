@@ -25,9 +25,11 @@ fun ImmutableSymbolAccess.markUnknownSymbols(
             // Symbol exists
             continue
         }
+        if(symbolNode.errorInfo == null)
+            continue
         diagnostics += Diagnostic().apply {
             range = symbolNode.locationInfo.range
-            val errorInfo = symbolNode.errorInfo!!
+            val errorInfo = symbolNode.errorInfo
             message = errorInfo.message.string
             severity = errorInfo.severity
         }
