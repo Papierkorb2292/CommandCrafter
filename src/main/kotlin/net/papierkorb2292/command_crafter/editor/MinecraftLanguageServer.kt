@@ -47,7 +47,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
         val analyzers: MutableList<FileAnalyseHandler> = mutableListOf()
         // All analyzers add their own entry
         val fileSymbolInfos = mutableMapOf<PackContentFileType, SymbolFileInfo>(
-            PackContentFileType.STRUCTURES_FILE_TYPE to SymbolFileInfo(".nbt", SymbolAnalyzeMode.NoAnalyzer) // Not associated with any analyzer, since it's not a text file
+            PackContentFileType.STRUCTURES_FILE_TYPE to SymbolFileInfo("nbt", SymbolAnalyzeMode.NoAnalyzer) // Not associated with any analyzer, since it's not a text file
         )
 
         val emptyHoverDefault: CompletableFuture<Hover> = CompletableFuture.completedFuture(Hover(emptyList()))
