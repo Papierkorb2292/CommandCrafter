@@ -17,15 +17,14 @@ import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.Da
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.MalformedStringDecoderAnalyzing
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.PathOperations
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringRangePath
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.helper.NodeAnalyzingExecutor
 import org.eclipse.lsp4j.DiagnosticSeverity
 
 class NbtPathArgumentAnalyzer : CommandArgumentAnalyzerService {
     companion object {
-        val currentAnalyzingResult = ThreadLocal<AnalyzingResult>()
-        val currentPathBuilder = ThreadLocal<StringRangePath.Builder>()
+        val currentAnalyzingResult = ScopedValue.newInstance<AnalyzingResult>()
+        val currentPathBuilder = ScopedValue.newInstance<StringRangePath.Builder>()
 
         fun analyzeReader(
             reader: DirectiveStringReader<AnalyzingResourceCreator>,
@@ -53,13 +52,12 @@ class NbtPathArgumentAnalyzer : CommandArgumentAnalyzerService {
 
         fun readNbtPath(reader: StringReader, resourceCreator: AnalyzingResourceCreator, analyzingResult: AnalyzingResult?): StringRangePath.Builder {
             val builder = StringRangePath.Builder(resourceCreator)
-            currentAnalyzingResult.runWithValueSwap(analyzingResult) {
-                currentPathBuilder.runWithValueSwap(builder) {
+            ScopedValue.where(currentAnalyzingResult, analyzingResult)
+                .where(currentPathBuilder, builder).call<_, Nothing> {
                     try {
                         NbtPathArgument.nbtPath().parse(reader)
                     } catch(_: CommandSyntaxException) {}
                 }
-            }
             return builder
         }
     }

@@ -724,7 +724,11 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
                     val extendedTruncatedInput = " ".repeat(max(endCursor - truncatedInput.length, 0)) + truncatedInput
                     val truncatedInputLowerCase = extendedTruncatedInput.lowercase(Locale.ROOT)
                     val fullInput = completionReader.copy().apply { this.cursor = endCursor }
-                    val suggestionInfo = SUGGESTIONS_FULL_INPUT.runWithValueSwap(fullInput) { ResourceOrIdArgumentAnalyzer.shouldSkipResourceOrIdSuggestions.runWithValueSwap(true) { SKIP_SUGGESTION_SORT_AND_DISTINCT.runWithValueSwap(true) {
+                    val suggestionInfo = ScopedValue
+                        .where(SUGGESTIONS_FULL_INPUT, fullInput)
+                        .where(ResourceOrIdArgumentAnalyzer.shouldSkipResourceOrIdSuggestions, true)
+                        .where(SKIP_SUGGESTION_SORT_AND_DISTINCT, true)
+                        .call<_, Nothing> {
                         completionParentNode.children.map { child ->
                             try {
                                 val analyzer = if(child is ArgumentCommandNode<*, *>) CommandArgumentAnalyzerService.getAnalyzerForType(child.type::class.java) else null
@@ -744,7 +748,7 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
                                 Suggestions.empty() to null
                             }
                         }
-                    } } }
+                    }
                     val suggestionFutures = suggestionInfo.map { it.first }.toTypedArray()
                     val combinedFuture = CompletableFuture.allOf(*suggestionFutures).exceptionallyCompose {
                         CompletableFuture.failedFuture(it)
@@ -913,12 +917,12 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
 
         val DEFAULT = VanillaLanguage()
 
-        val SUGGESTIONS_FULL_INPUT = ThreadLocal<DirectiveStringReader<AnalyzingResourceCreator>>()
-        val ALLOW_MALFORMED_MACRO = ThreadLocal<Boolean>()
-        val IS_ANALYZING_COMMANDS = ThreadLocal<Boolean>()
-        val SKIP_SUGGESTION_SORT_AND_DISTINCT = ThreadLocal<Boolean>()
-        val SERVERSIDE_SUGGESTION_GETTER = ThreadLocal<() -> CompletableFuture<Suggestions>>()
         val COMMAND_PARSER_OVERRIDE_CALLBACK = ScopedValue.newInstance<(ParseBox, ParseContext) -> Unit>()
+        val SUGGESTIONS_FULL_INPUT = ScopedValue.newInstance<DirectiveStringReader<AnalyzingResourceCreator>>()
+        val ALLOW_MALFORMED_MACRO = ScopedValue.newInstance<Boolean>()
+        val IS_ANALYZING_COMMANDS = ScopedValue.newInstance<Boolean>()
+        val SKIP_SUGGESTION_SORT_AND_DISTINCT = ScopedValue.newInstance<Boolean>()
+        val SERVERSIDE_SUGGESTION_GETTER = ScopedValue.newInstance<ServersideSuggestionGetter>()
         val shouldDisplayWarningOnMacroTimeout = false
         val logMacroAnalyzingTime: Boolean = CommandCrafter.getBooleanSystemProperty("cc_log_macro_analyzing_time")
 
@@ -959,7 +963,7 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
             val macroVariableLocations: IntList
             val resolvedMacroCursorMapper: SplitProcessedInputCursorMapper?
             if(input.isTemplate) {
-                val macroInvocation = ALLOW_MALFORMED_MACRO.runWithValue(true) {
+                val macroInvocation = ScopedValue.where(ALLOW_MALFORMED_MACRO, true).call<_, Nothing> {
                     StringTemplate.fromString(macro.string.content)
                 }
                 val macroVariableValues = macroInvocation.variables.map { "" }
@@ -1034,10 +1038,10 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
                         } else {
                             true
                         }
-                    }.withCompletionThreadLocal(SERVERSIDE_SUGGESTION_GETTER) { cursor, context ->
+                    }.withCompletionScopedValue(SERVERSIDE_SUGGESTION_GETTER) { cursor, context ->
                         val serverCompletionProvider = childResourceCreator.languageServer?.minecraftServer?.contextCompletionProvider
-                            ?: return@withCompletionThreadLocal null
-                        return@withCompletionThreadLocal {
+                            ?: return@withCompletionScopedValue null
+                        return@withCompletionScopedValue ServersideSuggestionGetter {
                             serverCompletionProvider.getMacroCompletions(
                                 ContextCompletionProvider.MacroCompletionInfo(
                                     input,
@@ -1163,7 +1167,7 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
                 macroQueue
             )
             // Don't analyze number provider expressions inside macros, since they can't be transpiled
-            val analyzingResult = TermNumberProvider.DISALLOW_EXPRESSIONS.runWithValueSwap(true) {
+            val analyzingResult = ScopedValue.where(TermNumberProvider.DISALLOW_EXPRESSIONS, true).call<_, Nothing> {
                 crawlerRunner.run()
             }
 
@@ -1382,7 +1386,7 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
                 // Also suggest inverted lists
                 StringRepresentable.fromValues { arrayOf(StringIdentifiableUnit("![]")) }
             ) else tagEntryListCodec
-            StringRangeTreeJsonResourceAnalyzer.CURRENT_TAG_ANALYZING_REGISTRY.runWithValue(registry) {
+            ScopedValue.where(StringRangeTreeJsonResourceAnalyzer.CURRENT_TAG_ANALYZING_REGISTRY, registry).call<_, Nothing> {
                 analyzeTagTupleEntries(reader, analyzingResult, codec, throwSyntaxErrors, hasNegationChar)
             }
             return AnalyzedRegistryEntryList(analyzingResult)
@@ -1568,8 +1572,8 @@ data class VanillaLanguage(val easyNewLine: Boolean = false, val inlineResources
             if(saveFunctionTagRanges) {
                 val tree = treeBuilder.build(nbt)
                 val absoluteTargetRanges = tree.ranges.mapValues { it.value + reader.readSkippingChars }
-                FunctionTagDebugHandler.TAG_PARSING_ELEMENT_RANGES.runWithValue(absoluteTargetRanges) {
-                    return tagEntryListCodec.decode(NbtOps.INSTANCE, nbt).orThrow.first
+                return ScopedValue.where(FunctionTagDebugHandler.TAG_PARSING_ELEMENT_RANGES, absoluteTargetRanges).call<_, Nothing> {
+                    tagEntryListCodec.decode(NbtOps.INSTANCE, nbt).orThrow.first
                 }
             }
             return tagEntryListCodec.decode(NbtOps.INSTANCE, nbt).orThrow.first

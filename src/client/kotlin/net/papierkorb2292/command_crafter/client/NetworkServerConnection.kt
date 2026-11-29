@@ -76,7 +76,7 @@ class NetworkServerConnection private constructor(private val client: Minecraft,
             }
         })
 
-        val isCustomRegistrySync = ThreadLocal<Boolean>()
+        val isCustomRegistrySync = ScopedValue.newInstance<Boolean>()
 
         private var currentConnectionRequest: Pair<UUID, CompletableFuture<NetworkServerConnection>>? = null
         private val currentBreakpointRequests: MutableMap<UUID, (Array<Breakpoint>) -> Unit> = Maps.newHashMap()

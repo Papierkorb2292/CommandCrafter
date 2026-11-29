@@ -21,6 +21,7 @@ import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.St
 import net.papierkorb2292.command_crafter.editor.processing.helper.PackratParserAdditionalArgs;
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.TreeOperations;
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader;
+import org.apache.commons.lang3.mutable.MutableObject;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -56,42 +57,42 @@ public class ParserWithDecodingMixin<S extends CommandArgumentParser.RegistryAwa
         if(!(reader instanceof DirectiveStringReader<?> directiveReader))
             return op.call(instance, state);
 
-        var analyzingResultThreadLocal = PackratParserAdditionalArgs.INSTANCE.getAnalyzingResult();
-        var analyzingResultArg = getOrNull(analyzingResultThreadLocal);
+        var analyzingResultScope = PackratParserAdditionalArgs.INSTANCE.getAnalyzingResult();
+        var analyzingResultArg = getOrNull(analyzingResultScope);
         if(analyzingResultArg == null)
             return op.call(instance, state);
 
         var start = reader.getCursor();
         var analyzingResult = analyzingResultArg.getAnalyzingResult();
         var treeBuilder = new StringRangeTree.Builder<Tag>();
-        Tag nbt;
-        try {
-            analyzingResultThreadLocal.set(new PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(analyzingResult.copyInput()));
+        var partialBuilder = new StringRangeTree.PartialBuilder<Tag>();
+        return ScopedValue.where(
+                analyzingResultScope,
+                new PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(analyzingResult.copyInput())
+        ).where(
+                PackratParserAdditionalArgs.INSTANCE.getNbtStringRangeTreeBuilder(),
+                new PackratParserAdditionalArgs.StringRangeTreeBranchingArgument<>(partialBuilder)
+        ).where(
+                PackratParserAdditionalArgs.INSTANCE.getFurthestAnalyzingResult(),
+                new MutableObject<>(new kotlin.Pair<>(0, null))
+        ).call(() -> {
+            Tag nbt;
             try {
-                var partialBuilder = new StringRangeTree.PartialBuilder<Tag>();
-                PackratParserAdditionalArgs.INSTANCE.getNbtStringRangeTreeBuilder().set(new PackratParserAdditionalArgs.StringRangeTreeBranchingArgument<>(partialBuilder));
                 nbt = (Tag) MixinUtil.<T, CommandSyntaxException>callWithThrows(op, instance, state);
                 partialBuilder.addToBasicBuilder(treeBuilder);
                 PackratParserAdditionalArgs.INSTANCE.popAnalyzingResult(analyzingResult, null);
             } catch (CommandSyntaxException e) {
                 nbt = EndTag.INSTANCE;
                 treeBuilder.addNode(nbt, new StringRange(start, reader.getCursor()), reader.getCursor());
-            } finally {
-                PackratParserAdditionalArgs.INSTANCE.getNbtStringRangeTreeBuilder().remove();
-                analyzingResultThreadLocal.remove();
-                PackratParserAdditionalArgs.INSTANCE.getFurthestAnalyzingResult().remove();
             }
-
             var tree = treeBuilder.build(nbt);
             //noinspection unchecked
             TreeOperations.Companion.forNbt(
                     tree,
                     (DirectiveStringReader<AnalyzingResourceCreator>)directiveReader
             ).analyzeFull(analyzingResult, val$codec);
-        } finally {
-            analyzingResultThreadLocal.set(analyzingResultArg);
-        }
-        return (T)nbt;
+            return (T)nbt;
+        });
     }
 
     @WrapOperation(
@@ -106,11 +107,11 @@ public class ParserWithDecodingMixin<S extends CommandArgumentParser.RegistryAwa
             return op.call(instance, state);
 
         final var stringifiedArgument = getOrNull(PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument());
-        PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument().remove();
-        final var nbt =  op.call(instance, state);
+        final var nbt = ScopedValue.where(PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument(), null).call(
+                () -> op.call(instance, state)
+        );
         if(stringifiedArgument != null) {
             stringifiedArgument.getStringified().add(Either.left(nbt.toString()));
-            PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument().set(stringifiedArgument);
         }
         return nbt;
     }

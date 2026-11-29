@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Set;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrFalse;
 
 //TODO: This totally changes for 26.4
 // Create compatibility with adventure-platform-mod
@@ -26,8 +27,8 @@ public class ServerArgumentTypesMixin {
             cancellable = true
     )
     private static void command_crafter$checkForNullWhenSyncingCommandCrafterTree(ServerPlayer player, CallbackInfoReturnable<Set<Identifier>> cir) {
-        var isBuildingTree = getOrNull(UtilKt.getIS_BUILDING_CLIENTSIDE_COMMAND_TREE());
-        if(player == null && isBuildingTree != null && isBuildingTree) {
+        var isBuildingTree = getOrFalse(UtilKt.getIS_BUILDING_CLIENTSIDE_COMMAND_TREE());
+        if(player == null && isBuildingTree) {
             cir.setReturnValue(Set.of());
         }
     }

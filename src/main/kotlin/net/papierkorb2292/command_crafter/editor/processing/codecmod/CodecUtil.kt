@@ -7,14 +7,14 @@ import com.mojang.serialization.codecs.RecordCodecBuilder
 import net.papierkorb2292.command_crafter.codecmod.NoDecoderCallbacks
 import net.papierkorb2292.command_crafter.editor.processing.BranchBehaviorProvider
 import net.papierkorb2292.command_crafter.helper.getOrNull
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
+import net.papierkorb2292.command_crafter.helper.getOrFalse
 import java.util.*
 import java.util.stream.Stream
 import kotlin.jvm.optionals.getOrNull
 
-val IS_CUSTOM_ENCODE = ThreadLocal<Boolean>()
+val IS_CUSTOM_ENCODE = ScopedValue.newInstance<Boolean>()
 
-fun <T : Any, A: Any> Encoder<T>.customEncode(ops: DynamicOps<A>, input: T): DataResult<A> = IS_CUSTOM_ENCODE.runWithValueSwap(true) {
+fun <T : Any, A: Any> Encoder<T>.customEncode(ops: DynamicOps<A>, input: T): DataResult<A> = ScopedValue.where(IS_CUSTOM_ENCODE, true).call<_, Nothing> {
     encodeStart(ops, input)
 }
 
@@ -41,7 +41,7 @@ fun <T: Any> Codec<T>.afterDecode(callback: AfterDecodeCallback<T>) = object : C
 
 fun <T: Any> Codec<T>.withJsonEncodeAlternative(jsonEncoder: Encoder<T>) = object : Codec<T> {
     override fun <A : Any> encode(input: T, ops: DynamicOps<A>, prefix: A): DataResult<A> =
-        if(prefix is JsonElement && IS_CUSTOM_ENCODE.getOrNull() == true)
+        if(prefix is JsonElement && IS_CUSTOM_ENCODE.getOrFalse())
             jsonEncoder.encode(input, ops, prefix)
         else this@withJsonEncodeAlternative.encode(input, ops, prefix)
 
@@ -132,7 +132,7 @@ fun <T: Any> Codec<T>.markEncodedId(fieldName: String): Codec<T> = object : Code
         val nonCanonicalBehavior = ExtraDecoderBehavior.getCurrentBehavior(ops)?.branchBehavior?.nonCanonicalBehavior
         if(nonCanonicalBehavior == ExtraDecoderBehavior.NonCanonicalBehavior.IGNORE) {
             val id = ops.get(input, fieldName).result().getOrNull()
-            return CodecTransformers.EXTRA_CANONICAL_ID.runWithValueSwap(id) {
+            return ScopedValue.where(CodecTransformers.EXTRA_CANONICAL_ID, id).call<_, Nothing> {
                 this@markEncodedId.decode(ops, input)
             }
         }
@@ -190,18 +190,18 @@ fun <T : Any> Decoder<T>.decodeParent(levels: Int = 1) = object : Codec<T> {
     override fun <A : Any> encode(input: T, ops: DynamicOps<A>, prefix: A): DataResult<A> = DataResult.success(prefix)
 }
 
-fun <T: Any, V: Any> Decoder<T>.withThreadLocal(threadLocal: ThreadLocal<V>, value: V): Decoder<T> = object : Decoder<T> {
+fun <T: Any, V: Any> Decoder<T>.withScopedValue(scopedValue: ScopedValue<V>, value: V): Decoder<T> = object : Decoder<T> {
     override fun <A : Any> decode(ops: DynamicOps<A>, input: A): DataResult<Pair<T, A>> =
-        threadLocal.runWithValueSwap(value) {
-            this@withThreadLocal.decode(ops, input)
+        ScopedValue.where(scopedValue, value).call<_, Nothing> {
+            this@withScopedValue.decode(ops, input)
         }
 }
 
-fun <T: Any, V: Any> Decoder<T>.withConditionalThreadLocal(threadLocal: ThreadLocal<V>, value: V, condition: () -> Boolean): Decoder<T> = object : Decoder<T> {
+fun <T: Any, V: Any> Decoder<T>.withConditionalScopedValue(scopedValue: ScopedValue<V>, value: V, condition: () -> Boolean): Decoder<T> = object : Decoder<T> {
     override fun <A : Any> decode(ops: DynamicOps<A>, input: A): DataResult<Pair<T, A>> =
-        if(condition()) threadLocal.runWithValueSwap(value) {
-            this@withConditionalThreadLocal.decode(ops, input)
-        } else this@withConditionalThreadLocal.decode(ops, input)
+        if(condition()) ScopedValue.where(scopedValue, value).call<_, Nothing> {
+            this@withConditionalScopedValue.decode(ops, input)
+        } else this@withConditionalScopedValue.decode(ops, input)
 }
 
 fun <T: Any> unitDecoder(unit: T) = object : Decoder<T> {

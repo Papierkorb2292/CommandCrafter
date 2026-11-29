@@ -19,13 +19,9 @@ public class RepeatedTermsMixin<S, T> {
             )
     )
     private T command_crafter$branchAnalyzingResult(ParseState<S> instance, NamedRule<S, T> stParsingRuleEntry, Operation<T> op) {
-        var branchCallback = PackratParserAdditionalArgs.INSTANCE.branchAllArgs();
-        T result = null;
-        try {
-            result = op.call(instance, stParsingRuleEntry);
-        } finally {
-            branchCallback.invoke(result != null);
-        }
-        return result;
+        return PackratParserAdditionalArgs.INSTANCE.branchAllArgs(() -> {
+            T parsed = op.call(instance, stParsingRuleEntry);
+            return new kotlin.Pair<>(parsed != null, parsed);
+        });
     }
 }

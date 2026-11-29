@@ -37,6 +37,8 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.IntPredicate;
 
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+
 @Mixin(ExecuteCommand.class)
 public abstract class ExecuteCommandMixin {
 
@@ -46,7 +48,7 @@ public abstract class ExecuteCommandMixin {
     )
     private static <T extends ExecutionCommandSource<T>> void command_crafter$initCommandInfo(T baseSource, List<T> sources, Function<T, T> functionSourceGetter, IntPredicate predicate, ContextChain<T> contextChain, @Nullable CompoundTag args, ExecutionControl<T> control, InCommandFunction<CommandContext<T>, Collection<CommandFunction<T>>> functionNamesGetter, ChainModifiers flags, CallbackInfo ci, @Share("commandInfo") LocalRef<FunctionDebugFrame.CommandInfo> commandInfo, @Share("debugFrame") LocalRef<FunctionDebugFrame> debugFrameRef) {
         if (!(baseSource instanceof CommandSourceStack)) return;
-        var pauseContext = PauseContext.Companion.getCurrentPauseContext().get();
+        var pauseContext = getOrNull(PauseContext.Companion.getCurrentPauseContext());
         if(pauseContext == null) return;
         var debugFrame = pauseContext.peekDebugFrame();
         if(!(debugFrame instanceof FunctionDebugFrame functionDebugFrame)) return;

@@ -17,6 +17,7 @@ import net.papierkorb2292.command_crafter.editor.debugger.server.ServerDebugMana
 import net.papierkorb2292.command_crafter.editor.debugger.server.breakpoints.BreakpointManager
 import net.papierkorb2292.command_crafter.editor.debugger.server.breakpoints.PositionableBreakpoint
 import net.papierkorb2292.command_crafter.editor.debugger.server.breakpoints.ServerBreakpoint
+import net.papierkorb2292.command_crafter.helper.getOrNull
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
 import net.papierkorb2292.command_crafter.mixin.editor.debugger.BuildContextsAccessor
 import net.papierkorb2292.command_crafter.mixin.editor.debugger.ContextChainAccessor
@@ -37,13 +38,13 @@ class FunctionDebugFrame(
     companion object {
         val sourceReferenceCursorMapper = mutableMapOf<Pair<EditorDebugConnection, Int>, ProcessedInputCursorMapper>()
         fun getCommandInfo(context: CommandContext<CommandSourceStack>): CommandInfo? {
-            val pauseContext = currentPauseContext.get() ?: return null
+            val pauseContext = currentPauseContext.getOrNull() ?: return null
             val debugFrame = pauseContext.peekDebugFrame() as? FunctionDebugFrame ?: return null
             return debugFrame.getCommandInfo(context)
         }
 
         fun checkSimpleActionPause(context: CommandContext<CommandSourceStack>, source: CommandSourceStack, commandInfo: CommandInfo? = null) {
-            val pauseContext = currentPauseContext.get() ?: return
+            val pauseContext = currentPauseContext.getOrNull() ?: return
             val debugFrame = pauseContext.peekDebugFrame() as? FunctionDebugFrame ?: return
             val resolvedCommandInfo = commandInfo ?: debugFrame.getCommandInfo(context) ?: return
             debugFrame.currentSectionIndex = resolvedCommandInfo.sectionOffset

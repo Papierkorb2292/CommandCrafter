@@ -8,16 +8,21 @@ import com.mojang.serialization.DynamicOps
 import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.nbt.Tag
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringRangeTree
+import net.papierkorb2292.command_crafter.helper.getOrFalse
 import net.papierkorb2292.command_crafter.helper.getOrNull
+import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.helper.RawResource
+import org.apache.commons.lang3.mutable.MutableObject
 
 object PackratParserAdditionalArgs {
-    val analyzingResult = ThreadLocal<AnalyzingResultBranchingArgument>()
-    val furthestAnalyzingResult = ThreadLocal<Pair<Int, AnalyzingResult?>>()
-    val stringifiedArgument = ThreadLocal<StringifiedBranchingArgument>()
-    val nbtStringRangeTreeBuilder = ThreadLocal<StringRangeTreeBranchingArgument<Tag>>()
-    val commandContextBuilder = ThreadLocal<CommandContextBuilderBranchingArgument>()
-    val allowMalformed = ThreadLocal<Boolean>()
+    val analyzingResult = ScopedValue.newInstance<AnalyzingResultBranchingArgument>()
+    val furthestAnalyzingResult = ScopedValue.newInstance<MutableObject<Pair<Int, AnalyzingResult?>>>()
+    val stringifiedArgument = ScopedValue.newInstance<StringifiedBranchingArgument>()
+    val nbtStringRangeTreeBuilder = ScopedValue.newInstance<StringRangeTreeBranchingArgument<Tag>>()
+    val commandContextBuilder = ScopedValue.newInstance<CommandContextBuilderBranchingArgument>()
+    val allowMalformed = ScopedValue.newInstance<Boolean>()
+
+    val delayedDecodeNbtAnalyzeCallback = ThreadLocal<(DynamicOps<Tag>, Decoder<*>) -> Unit>()
 
     private val branchingArgs = listOf(
         BranchingArgumentContainer(analyzingResult, ::AnalyzingResultBranchingArgument),
@@ -26,66 +31,47 @@ object PackratParserAdditionalArgs {
         BranchingArgumentContainer(commandContextBuilder, ::CommandContextBuilderBranchingArgument)
     )
 
-    val delayedDecodeNbtAnalyzeCallback = ThreadLocal<(DynamicOps<Tag>, Decoder<*>) -> Unit>()
+    fun hasArgs() = branchingArgs.any { it.argument.getOrNull() != null }
 
-    fun hasArgs() = branchingArgs.any { it.argument.getOrNull() != null}
+    fun <T> branchAllArgs(callback: () -> Pair<Boolean, T>): T {
+        val branches = branchingArgs.mapNotNull { it.branchArg() }
+        var carrier: ScopedValue.Carrier? = null
+        for(branch in branches)
+            carrier = branch.bind(carrier)
+        val result = carrier?.call<Pair<Boolean, T>, RuntimeException> { callback() } ?: callback()
+        branches.forEach { it.merge(result.first) }
+        return result.second
+    }
 
-    fun branchAllArgs(): (successful: Boolean) -> Unit {
-        val branchCallbacks = branchingArgs.map { it.branchArg() }
-        return {
-            for (callback in branchCallbacks)
-                callback(it)
+    fun <T> temporarilyClearArgs(callback: () -> T): T {
+        return delayedDecodeNbtAnalyzeCallback.runWithValueSwap(null) {
+            ScopedValue.where(analyzingResult, null)
+                .where(stringifiedArgument, null)
+                .where(nbtStringRangeTreeBuilder, null)
+                .where(commandContextBuilder, null)
+                .where(allowMalformed, null)
+                .where(furthestAnalyzingResult, null)
+                .call<_, Nothing> { callback() }
         }
     }
 
-    fun temporarilyClearArgs(): () -> Unit {
-        val analyzingResultVal = analyzingResult.getOrNull()
-        analyzingResult.remove()
-        val stringifiedArgumentVal = stringifiedArgument.getOrNull()
-        stringifiedArgument.remove()
-        val nbtStringRangeTreeBuilderVal = nbtStringRangeTreeBuilder.getOrNull()
-        nbtStringRangeTreeBuilder.remove()
-        val allowMalformedVal = allowMalformed.getOrNull()
-        allowMalformed.remove()
-        val furthestAnalyzingResultVal = furthestAnalyzingResult.getOrNull()
-        furthestAnalyzingResult.remove()
-        val delayedDecodeNbtAnalyzeCallbackVal = delayedDecodeNbtAnalyzeCallback.getOrNull()
-        delayedDecodeNbtAnalyzeCallback.remove()
-        val commandContextBuilderVal = commandContextBuilder.getOrNull()
-        commandContextBuilder.remove()
-        return {
-            analyzingResult.set(analyzingResultVal)
-            stringifiedArgument.set(stringifiedArgumentVal)
-            nbtStringRangeTreeBuilder.set(nbtStringRangeTreeBuilderVal)
-            allowMalformed.set(allowMalformedVal)
-            furthestAnalyzingResult.set(furthestAnalyzingResultVal)
-            delayedDecodeNbtAnalyzeCallback.set(delayedDecodeNbtAnalyzeCallbackVal)
-            commandContextBuilder.set(commandContextBuilderVal)
-        }
-    }
-
-    fun shouldAllowMalformed() = allowMalformed.getOrNull() ?: false
+    fun shouldAllowMalformed() = allowMalformed.getOrFalse()
 
     fun storeFurthestAnalyzingResult(cursor: Int) {
         val analyzingResult = analyzingResult.getOrNull()?.analyzingResult ?: return
-        val currentFurthest = furthestAnalyzingResult.getOrNull() ?: return
-        if(cursor >= currentFurthest.first) furthestAnalyzingResult.set(cursor to analyzingResult)
+        val currentFurthest = furthestAnalyzingResult.getOrNull()?.get() ?: return
+        if(cursor >= currentFurthest.first)
+            furthestAnalyzingResult.get().value = cursor to analyzingResult
     }
 
-    fun setupFurthestAnalyzingResultStart() {
-        // Set a default value, which means addFurthestAnalyzingResult can from now on replace it with actual analyzing results
-        furthestAnalyzingResult.set(0 to null)
-    }
-
-    fun getAndRemoveFurthestAnalyzingResult(): AnalyzingResult? {
-        val result = furthestAnalyzingResult.get()
-        furthestAnalyzingResult.remove()
-        return result?.second
+    fun retrieveFurthestAnalyzingResult(): AnalyzingResult? {
+        val resultHolder = furthestAnalyzingResult.getOrNull() ?: return null
+        return resultHolder.get().second
     }
 
     fun popAnalyzingResult(target: AnalyzingResult, potentialNodeRange: StringRange?) {
         val parsedAnalyzingResult = analyzingResult.get().analyzingResult
-        val furthestAnalyzingResult = getAndRemoveFurthestAnalyzingResult() ?: parsedAnalyzingResult
+        val furthestAnalyzingResult = retrieveFurthestAnalyzingResult() ?: parsedAnalyzingResult
         target.combineWithActual(furthestAnalyzingResult)
 
         if(potentialNodeRange != null) {
@@ -105,18 +91,29 @@ object PackratParserAdditionalArgs {
         fun mergeBranch(argument: TArg, success: Boolean)
     }
 
-    class BranchingArgumentContainer<TArg, TBranch : BranchingArgument<TArg>>(
-        val argument: ThreadLocal<TBranch>,
+    private interface BranchState {
+        fun bind(carrier: ScopedValue.Carrier?): ScopedValue.Carrier
+        fun merge(success: Boolean)
+    }
+
+    private class BranchingArgumentContainer<TArg, TBranch : BranchingArgument<TArg>>(
+        val argument: ScopedValue<TBranch>,
         val argumentWrapper: (TArg) -> TBranch,
     ) {
-        fun branchArg(): (successful: Boolean) -> Unit {
-            val previousBranch = argument.getOrNull() ?: return {}
+        fun branchArg(): BranchState? {
+            val previousBranch = argument.getOrNull() ?: return null
             val newBranch = argumentWrapper(previousBranch.createBranch())
-            argument.set(newBranch)
-            return {
-                // Use .get() instead of previous return value of createBranch(), because the value could have changed due to merges since then
-                previousBranch.mergeBranch(newBranch.get(), it)
-                argument.set(previousBranch)
+            return object : BranchState {
+                override fun bind(carrier: ScopedValue.Carrier?): ScopedValue.Carrier =
+                    if(carrier == null)
+                        ScopedValue.where(argument, newBranch)
+                    else
+                        carrier.where(argument, newBranch)
+
+                override fun merge(success: Boolean) {
+                    // Read the branch value after parsing instead of the value `createBranch` returned, since nested branches may have merged into it.
+                    previousBranch.mergeBranch(newBranch.get(), success)
+                }
             }
         }
     }

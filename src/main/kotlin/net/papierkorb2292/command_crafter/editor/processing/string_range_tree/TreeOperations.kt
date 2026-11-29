@@ -10,7 +10,6 @@ import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCre
 import net.papierkorb2292.command_crafter.editor.processing.BranchBehaviorProvider
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecoderBehavior
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import org.eclipse.lsp4j.DiagnosticSeverity
 
@@ -25,7 +24,7 @@ data class TreeOperations<TNode: Any>(
     override val branchBehaviorProvider: BranchBehaviorProvider<TNode> = BranchBehaviorProvider.Decode,
 ) : SchemaOperations<TNode> {
     companion object {
-        val IS_ANALYZING_DECODER = ThreadLocal<Boolean>()
+        val IS_ANALYZING_DECODER = ScopedValue.newInstance<Boolean>()
 
         fun forJson(jsonTree: StringRangeTree<JsonElement>, reader: DirectiveStringReader<AnalyzingResourceCreator>, fullContent: String) =
             TreeOperations(
@@ -59,7 +58,7 @@ data class TreeOperations<TNode: Any>(
     fun analyzeFull(analyzingResult: AnalyzingResult, contentDecoder: Decoder<*>? = null) {
         if(contentDecoder != null) {
             val (analyzingDynamicOps, wrappedOps) = AnalyzingDynamicOps.createAnalyzingOps(this, analyzingResult)
-            IS_ANALYZING_DECODER.runWithValueSwap(true) {
+            ScopedValue.where(IS_ANALYZING_DECODER, true).call<_, Nothing> {
                 ExtraDecoderBehavior.decodeWithBehavior(
                     contentDecoder,
                     wrappedOps,
@@ -77,7 +76,7 @@ data class TreeOperations<TNode: Any>(
 
     fun generateDiagnostics(analyzingResult: AnalyzingResult, decoder: Decoder<*>, severity: DiagnosticSeverity = DiagnosticSeverity.Error) {
         val (errorCallback, wrappedOps) = LeafErrorDecoderCallback.createErrorOps(this)
-        IS_ANALYZING_DECODER.runWithValueSwap(true) {
+        ScopedValue.where(IS_ANALYZING_DECODER, true).call<_, Nothing> {
             ExtraDecoderBehavior.decodeWithBehavior(
                 decoder,
                 wrappedOps,

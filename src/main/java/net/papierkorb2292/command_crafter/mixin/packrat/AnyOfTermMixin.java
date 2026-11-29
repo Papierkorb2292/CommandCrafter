@@ -41,15 +41,12 @@ public class AnyOfTermMixin<S> {
     )
     private boolean command_crafter$branchAnalyzingResult(Term<S> term, ParseState<S> state, Scope parseResults, Control cut, Operation<Boolean> op, @Share("elementIndex") LocalIntRef elementIndex) {
         elementIndex.set(elementIndex.get() + 1);
-
-        var branchCallback = PackratParserAdditionalArgs.INSTANCE.branchAllArgs();
-        boolean result = false;
-        try {
-            result = op.call(term, state, parseResults, cut);
-        } finally {
-            branchCallback.invoke(result);
-        }
-        return result;
+        return PackratParserAdditionalArgs.INSTANCE.branchAllArgs(
+                () -> {
+                    boolean result = op.call(term, state, parseResults, cut);
+                    return new kotlin.Pair<>(result, result);
+                }
+        );
     }
 
     @Inject(
@@ -67,12 +64,13 @@ public class AnyOfTermMixin<S> {
                 // Save lastMalformedEndCursor such that it isn't reset, since later terms might be parsed after this
                 prevLastMalformedEndCursor = malformedParseErrorList.swapLastMalformedEndCursor(malformedEndCursor.get());
             }
-            var missedBranchCallback = PackratParserAdditionalArgs.INSTANCE.branchAllArgs();
+            var missedElement = elements[i];
             try {
-                elements[i].parse(state, new Scope(), Control.UNBOUND);
+                PackratParserAdditionalArgs.INSTANCE.branchAllArgs(() -> {
+                    missedElement.parse(state, new Scope(), Control.UNBOUND);
+                    return new kotlin.Pair<>(false, null);
+                });
             } finally {
-                missedBranchCallback.invoke(false);
-
                 if(prevLastMalformedEndCursor != -1)
                     ((MalformedParseErrorList)state.errorCollector())
                             .setLastMalformedEndCursor(prevLastMalformedEndCursor);

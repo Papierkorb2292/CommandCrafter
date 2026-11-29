@@ -55,20 +55,20 @@ class DataObjectDecoding(private val registries: RegistryAccess) {
 
         val NON_PLAYER_ENTITY_TYPE_CODEC: Codec<EntityType<*>> = Codec.of(
             EntityType.CODEC,
-            EntityType.CODEC.withThreadLocal(CodecTransformers.REGISTRY_SUGGESTIONS_BLACKLIST, setOf(EntityTypes.PLAYER))
+            EntityType.CODEC.withScopedValue(CodecTransformers.REGISTRY_SUGGESTIONS_BLACKLIST, setOf(EntityTypes.PLAYER))
         )
 
         // Used to replace components in Holder.Reference.components so default components can be accessed outside a world,
         // even when the code accesses the builtin registries directly (for example ItemStack constructors)
-        val BUILTIN_REGISTRY_OVERRIDE = ThreadLocal<RegistryAccess>()
+        val BUILTIN_REGISTRY_OVERRIDE = ScopedValue.newInstance<RegistryAccess>()
 
-        val SELECTOR_TYPE_PREDICATE_TRACKER = ThreadLocal<MutableList<Predicate<Entity>>>()
-        val PLAYER_CONSTRUCTOR_LEVEL_OVERRIDE = ThreadLocal<Level>()
+        val SELECTOR_TYPE_PREDICATE_TRACKER = ScopedValue.newInstance<MutableList<Predicate<Entity>>>()
+        val PLAYER_CONSTRUCTOR_LEVEL_OVERRIDE = ScopedValue.newInstance<Level>()
 
         // Applied by CompoundTag.CODEC and TagParser.FLATTENED_CODEC
-        val EMBEDDED_NBT_DECODER = ThreadLocal<EmbeddedNbtDecoderData<*>>()
+        val EMBEDDED_NBT_DECODER = ScopedValue.newInstance<EmbeddedNbtDecoderData<*>>()
         // Applied by the nbt= selector option
-        val SELECTOR_NBT_DECODER = ThreadLocal<Decoder<*>>()
+        val SELECTOR_NBT_DECODER = ScopedValue.newInstance<Decoder<*>>()
 
         val DATA_OBJECT_SOURCE_PACKET_CODEC: StreamCodec<ByteBuf, DataObjectSource> = StreamCodec.composite(
             enumConstantCodec(DataObjectSourceKind::class.java),
@@ -113,7 +113,7 @@ class DataObjectDecoding(private val registries: RegistryAccess) {
                 val affectedNode = affectedNodeSelector.onlyContextBehavior().decode(ops, input).result()
                     .getOrNull()?.first
                     ?: return delegate.decode(ops, input)
-                return delegate.withThreadLocal(EMBEDDED_NBT_DECODER, EmbeddedNbtDecoderData(affectedNode.value, embeddedDecoder, branchBehaviorModifier))
+                return delegate.withScopedValue(EMBEDDED_NBT_DECODER, EmbeddedNbtDecoderData(affectedNode.value, embeddedDecoder, branchBehaviorModifier))
                     .decode(ops, input)
             }
         }
@@ -144,24 +144,19 @@ class DataObjectDecoding(private val registries: RegistryAccess) {
     val dummyBlockEntitiesByBlock: Map<Block, BlockEntity>
 
     init {
-        val prevOverride = BUILTIN_REGISTRY_OVERRIDE.get()
-        try {
-            BUILTIN_REGISTRY_OVERRIDE.set(registries)
-            dummyEntities = registries.lookupOrThrow(Registries.ENTITY_TYPE).entrySet().asSequence()
+        dummyEntities = ScopedValue.where(BUILTIN_REGISTRY_OVERRIDE, registries).call<_, Nothing> {
+            registries.lookupOrThrow(Registries.ENTITY_TYPE).entrySet().asSequence()
                 .mapNotNull { createDummyEntity(it.key.identifier(), it.value) }
                 .toMap()
-            dummyBlockEntitiesByType = registries.lookupOrThrow(Registries.BLOCK_ENTITY_TYPE).entrySet().asSequence()
+        }
+        dummyBlockEntitiesByType = ScopedValue.where(BUILTIN_REGISTRY_OVERRIDE, registries).call<_, Nothing> {
+            registries.lookupOrThrow(Registries.BLOCK_ENTITY_TYPE).entrySet().asSequence()
                 .mapNotNull { createDummyBlockEntity(it.key.identifier(), it.value) }
                 .toMap()
-            dummyBlockEntitiesByBlock = dummyBlockEntitiesByType.entries.flatMap { (type, entity) ->
+        }
+        dummyBlockEntitiesByBlock = dummyBlockEntitiesByType.entries.flatMap { (type, entity) ->
                 (type as BlockEntityTypeAccessor<*>).validBlocks.map { it to entity }
             }.toMap()
-        } finally {
-            if(prevOverride != null)
-                BUILTIN_REGISTRY_OVERRIDE.set(prevOverride)
-            else
-                BUILTIN_REGISTRY_OVERRIDE.remove()
-        }
     }
 
     fun getDecoderForSource(dataObjectSource: DataObjectSource, context: CommandContext<SuggestionContext>, reader: DirectiveStringReader<AnalyzingResourceCreator>): Decoder<Unit>? {
@@ -227,7 +222,7 @@ class DataObjectDecoding(private val registries: RegistryAccess) {
 
     fun getEntityChangeCandidates(selectorParser: EntitySelectorParser, includePlayers: Boolean): Collection<Entity> {
         val predicates = mutableListOf<Predicate<Entity>>()
-        SELECTOR_TYPE_PREDICATE_TRACKER.runWithValue(predicates) {
+        ScopedValue.where(SELECTOR_TYPE_PREDICATE_TRACKER, predicates).call<_, Nothing> {
             selectorParser.parse()
         }
         val selector = selectorParser.selector
@@ -386,7 +381,7 @@ class DataObjectDecoding(private val registries: RegistryAccess) {
     private fun <T : Entity> createDummyEntity(id: Identifier, entityType: EntityType<T>): Pair<EntityType<T>, Entity>? {
         try {
             if(entityType == EntityTypes.PLAYER) {
-                val entity = PLAYER_CONSTRUCTOR_LEVEL_OVERRIDE.runWithValueSwap(dummyWorld) {
+                val entity = ScopedValue.where(PLAYER_CONSTRUCTOR_LEVEL_OVERRIDE, dummyWorld).call<_, Nothing> {
                     ServerPlayer(
                         Util.nullIsFine<MinecraftServer>(null), // Handled with mixins
                         Util.nullIsFine<ServerLevel>(null),

@@ -10,7 +10,6 @@ import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResu
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.ParentLinks
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringContent
 import net.papierkorb2292.command_crafter.helper.getOrNull
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import org.eclipse.lsp4j.CompletionItem
@@ -18,7 +17,7 @@ import java.util.stream.Stream
 
 interface ExtraDecoderBehavior<TNode : Any> {
     companion object {
-        private val CURRENT_EXTRA_DECODER_BEHAVIOR = ThreadLocal<RegisteredBehavior<*>>()
+        private val CURRENT_EXTRA_DECODER_BEHAVIOR = ScopedValue.newInstance<RegisteredBehavior<*>>()
         val IDENTITY_LATE_ADDITION_RUNNER = object : LateAdditionRunner {
             override fun <T> acceptLateAddition(adder: () -> T): T = adder()
         }
@@ -37,7 +36,7 @@ interface ExtraDecoderBehavior<TNode : Any> {
             input: TNode,
             extraDecoderBehavior: ExtraDecoderBehavior<TNode>,
         ): DataResult<Pair<TResult, TNode>> =
-            CURRENT_EXTRA_DECODER_BEHAVIOR.runWithValueSwap(RegisteredBehavior(extraDecoderBehavior, ops)) {
+            ScopedValue.where(CURRENT_EXTRA_DECODER_BEHAVIOR, RegisteredBehavior(extraDecoderBehavior, ops)).call<_, Nothing> {
                 decoder.decode(ops, input)
             }
 
@@ -47,7 +46,7 @@ interface ExtraDecoderBehavior<TNode : Any> {
             input: MapLike<TNode>,
             extraDecoderBehavior: ExtraDecoderBehavior<TNode>,
         ): DataResult<TResult> =
-            CURRENT_EXTRA_DECODER_BEHAVIOR.runWithValueSwap(RegisteredBehavior(extraDecoderBehavior, ops)) {
+            ScopedValue.where(CURRENT_EXTRA_DECODER_BEHAVIOR, RegisteredBehavior(extraDecoderBehavior, ops)).call<_, Nothing> {
                 decoder.decode(ops, input)
             }
 
@@ -56,7 +55,7 @@ interface ExtraDecoderBehavior<TNode : Any> {
             ops: DynamicOps<TNode>,
             input: TNode,
         ): DataResult<Pair<TResult, TNode>> =
-            CURRENT_EXTRA_DECODER_BEHAVIOR.runWithValueSwap(null) {
+            ScopedValue.where(CURRENT_EXTRA_DECODER_BEHAVIOR, null).call<_, Nothing> {
                 decoder.decode(ops, input)
             }
 
@@ -67,7 +66,10 @@ interface ExtraDecoderBehavior<TNode : Any> {
                 return
             }
             @Suppress("UNCHECKED_CAST")
-            CURRENT_EXTRA_DECODER_BEHAVIOR.runWithValueSwap(RegisteredBehavior(behavior.callback as ExtraDecoderBehavior<TNode>, newOps), callback)
+            ScopedValue.where(
+                CURRENT_EXTRA_DECODER_BEHAVIOR,
+                RegisteredBehavior(behavior.callback as ExtraDecoderBehavior<TNode>, newOps)
+            ).call<_, Nothing> { callback() }
         }
 
         fun <TNode : Any> markCompletelyAccessed(input: Dynamic<TNode>) {

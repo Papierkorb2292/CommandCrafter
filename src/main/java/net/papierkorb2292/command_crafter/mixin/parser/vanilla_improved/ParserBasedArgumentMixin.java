@@ -29,10 +29,12 @@ public abstract class ParserBasedArgumentMixin<T> implements StringifiableArgume
     @Nullable
     @Override
     public List<Either<String, RawResource>> command_crafter$stringifyArgument(@NotNull CommandContext<CommandSourceStack> context, @NotNull String name, @NotNull DirectiveStringReader<RawZipResourceCreator> reader) throws CommandSyntaxException {
-        PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument().set(new PackratParserAdditionalArgs.StringifiedBranchingArgument(new ArrayList<>()));
-        parse(reader, CommandBox.grabParseContext());
-        var result = PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument().get();
-        PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument().remove();
-        return result.getStringified();
+        var initial = new PackratParserAdditionalArgs.StringifiedBranchingArgument(new ArrayList<>());
+        return ScopedValue
+                .where(PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument(), initial)
+                .call(() -> {
+                    parse(reader, CommandBox.grabParseContext());
+                    return PackratParserAdditionalArgs.INSTANCE.getStringifiedArgument().get().getStringified();
+                });
     }
 }

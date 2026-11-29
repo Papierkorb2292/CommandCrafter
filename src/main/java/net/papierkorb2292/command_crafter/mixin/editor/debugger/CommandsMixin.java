@@ -3,6 +3,7 @@ package net.papierkorb2292.command_crafter.mixin.editor.debugger;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalBooleanRef;
+import kotlin.Unit;
 import net.minecraft.commands.execution.ExecutionContext;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.CommandSourceStack;
@@ -17,6 +18,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.function.Consumer;
+
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+import static net.papierkorb2292.command_crafter.helper.UtilKt.runWithValueSwap;
 
 @Mixin(Commands.class)
 public abstract class CommandsMixin {
@@ -60,19 +64,20 @@ public abstract class CommandsMixin {
     private static void command_crafter$resetPauseContextWithException(CommandSourceStack commandSource, Consumer<ExecutionContext<CommandSourceStack>> callback, CallbackInfo ci, @Share("resetContext") LocalBooleanRef resetContextRef, @Local Throwable throwable) throws Throwable {
         var resetContext = resetContextRef.get();
         if(throwable instanceof ExecutionPausedThrowable paused) {
-            var pauseContext = PauseContext.Companion.getCurrentPauseContext().get();
+            var pauseContext = getOrNull(PauseContext.Companion.getCurrentPauseContext());
             var executionContext = CURRENT_EXECUTION_CONTEXT.get();
             paused.getWrapperConsumer().accept(inner -> {
-                CURRENT_EXECUTION_CONTEXT.set(executionContext);
-                if(resetContext)
-                    PauseContext.Companion.getCurrentPauseContext().set(pauseContext);
-                try {
-                    inner.invoke();
-                } finally {
-                    if(resetContext)
-                        PauseContext.Companion.resetPauseContext();
-                    CURRENT_EXECUTION_CONTEXT.remove();
-                }
+                runWithValueSwap(CURRENT_EXECUTION_CONTEXT, executionContext, () -> {
+                    if (resetContext) {
+                        runWithValueSwap(PauseContext.Companion.getCurrentPauseContext(), pauseContext, () -> {
+                            inner.invoke();
+                            return Unit.INSTANCE;
+                        });
+                    } else {
+                        inner.invoke();
+                    }
+                    return Unit.INSTANCE;
+                });
             });
             ((ExecutionCompletedFutureProvider) executionContext)
                     .command_crafter$getExecutionCompletedFuture()

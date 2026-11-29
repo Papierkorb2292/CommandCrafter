@@ -23,6 +23,7 @@ import java.util.Iterator;
 import java.util.List;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrFalse;
 
 @Mixin(Suggestions.class)
 public class SuggestionsMixin implements CompletionItemsContainer {
@@ -53,8 +54,8 @@ public class SuggestionsMixin implements CompletionItemsContainer {
     )
     private static Iterator<Suggestion> command_crafter$skipDeduplicationDuringAnalyzing(Iterator<Suggestion> iterator, @Share("suggestionsIterator") LocalRef<Iterator<Suggestion>> suggestionsIterator, @Share("isAnalyzing") LocalBooleanRef isAnalyzing) {
         // Suggestions don't need to be deduplicated when analyzing a command, because that's already done by VanillaLanguage
-        var shouldSkip = getOrNull(VanillaLanguage.Companion.getSKIP_SUGGESTION_SORT_AND_DISTINCT());
-        if (shouldSkip == null || !shouldSkip)
+        var shouldSkip = getOrFalse(VanillaLanguage.Companion.getSKIP_SUGGESTION_SORT_AND_DISTINCT());
+        if (!shouldSkip)
             return iterator;
         suggestionsIterator.set(iterator);
         isAnalyzing.set(true);

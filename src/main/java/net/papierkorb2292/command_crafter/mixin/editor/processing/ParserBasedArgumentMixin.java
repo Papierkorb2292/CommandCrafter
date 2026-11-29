@@ -22,11 +22,8 @@ public abstract class ParserBasedArgumentMixin {
         if(getOrNull(VanillaLanguage.Companion.getSUGGESTIONS_FULL_INPUT()) == null)
             // Don't change suggestions for vanilla
             return op.call(context, builder);
-        PackratParserAdditionalArgs.INSTANCE.getAllowMalformed().set(true);
-        try {
-            return op.call(context, builder);
-        } finally {
-            PackratParserAdditionalArgs.INSTANCE.getAllowMalformed().remove();
-        }
+        return ScopedValue
+                .where(PackratParserAdditionalArgs.INSTANCE.getAllowMalformed(), true)
+                .call(() -> op.call(context, builder));
     }
 }

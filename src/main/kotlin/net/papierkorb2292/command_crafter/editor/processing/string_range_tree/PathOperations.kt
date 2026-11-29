@@ -12,7 +12,6 @@ import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecode
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.TreeOperations.Companion.IS_ANALYZING_DECODER
 import net.papierkorb2292.command_crafter.helper.concatNullable
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import org.eclipse.lsp4j.CompletionItemKind
@@ -46,7 +45,7 @@ data class PathOperations(
     fun analyzeFull(analyzingResult: AnalyzingResult, contentDecoder: Decoder<*>?) {
         if(contentDecoder != null) {
             val (analyzingDynamicOps, wrappedOps) = AnalyzingDynamicOps.createAnalyzingOps(this, analyzingResult)
-            IS_ANALYZING_DECODER.runWithValueSwap(true) {
+            ScopedValue.where(IS_ANALYZING_DECODER, true).call<_, Nothing> {
                 ExtraDecoderBehavior.decodeWithBehavior(
                     contentDecoder,
                     wrappedOps,
@@ -71,7 +70,7 @@ data class PathOperations(
 
     fun generateDiagnostics(analyzingResult: AnalyzingResult, decoder: Decoder<*>, severity: DiagnosticSeverity = DiagnosticSeverity.Error) {
         val (errorCallback, wrappedOps) = LeafErrorDecoderCallback.createErrorOps(this)
-        IS_ANALYZING_DECODER.runWithValueSwap(true) {
+        ScopedValue.where(IS_ANALYZING_DECODER, true).call<_, Nothing> {
             ExtraDecoderBehavior.decodeWithBehavior(
                 decoder,
                 wrappedOps,

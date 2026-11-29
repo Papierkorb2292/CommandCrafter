@@ -13,7 +13,6 @@ import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecode
 import net.papierkorb2292.command_crafter.editor.processing.helper.PackratParserAdditionalArgs
 import net.papierkorb2292.command_crafter.editor.processing.helper.getSymbolByName
 import net.papierkorb2292.command_crafter.helper.memoizeLast
-import net.papierkorb2292.command_crafter.helper.runWithValue
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import org.eclipse.lsp4j.Command
@@ -40,7 +39,7 @@ class NbtSuggestionResolver(private val stringReaderProvider: () -> StringReader
         val reader = stringReaderProvider()
         reader.cursor = suggestionRange.end
         reader.skipWhitespace()
-        PackratParserAdditionalArgs.allowMalformed.runWithValue(true) {
+        ScopedValue.where(PackratParserAdditionalArgs.allowMalformed, true).call<_, Nothing> {
             // Manually create parsing state so end cursor can be retrieved even when parsing wasn't successful
             val errorList = ErrorCollector.LongestOnly()
             val parsingState = StringReaderParserState(errorList, CommandParserState.simple(reader));
@@ -102,11 +101,8 @@ class NbtSuggestionResolver(private val stringReaderProvider: () -> StringReader
         mappingInfo: FileMappingInfo,
     ): StringRangeTree.ResolvedSuggestion {
         // Clear args, because keyEndParser could mess with them otherwise, leading to problems when invoking the NbtSuggestionResolver as part of a packrat parser (like in item predicates)
-        val restoreArgsCallback = PackratParserAdditionalArgs.temporarilyClearArgs()
-        val keyEnd = try {
+        val keyEnd = PackratParserAdditionalArgs.temporarilyClearArgs {
             keyEndParser(suggestionRange)
-        } finally {
-            restoreArgsCallback()
         }
         return StringRangeTree.ResolvedSuggestion(
             keyEnd,

@@ -23,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.List;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrFalse;
 
 @Mixin(StringTemplate.class)
 public class StringTemplateMixin implements MacroCursorMapperProvider {
@@ -38,8 +39,8 @@ public class StringTemplateMixin implements MacroCursorMapperProvider {
     private static void command_crafter$setupLocalRefs(String command, CallbackInfoReturnable<StringTemplate> cir, @Share("cursorStarts") LocalRef<IntList> cursorStartsRef, @Share("allowMalformed") LocalBooleanRef allowMalformedRef) {
         cursorStartsRef.set(new IntList());
 
-        final var allowMalformed = getOrNull(VanillaLanguage.Companion.getALLOW_MALFORMED_MACRO());
-        if(allowMalformed != null && allowMalformed)
+        final var allowMalformed = getOrFalse(VanillaLanguage.Companion.getALLOW_MALFORMED_MACRO());
+        if(allowMalformed)
             allowMalformedRef.set(true);
     }
 

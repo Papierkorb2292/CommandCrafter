@@ -19,6 +19,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.stream.IntStream;
 
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+
 @Mixin(targets = "net.minecraft.server.commands.ReturnCommand$ReturnFromCommandCustomModifier")
 public class ReturnRunRedirectorMixin<T extends ExecutionCommandSource<T>> implements ForkableNoPauseFlag {
     @Override
@@ -32,7 +34,7 @@ public class ReturnRunRedirectorMixin<T extends ExecutionCommandSource<T>> imple
     )
     private void command_crafter$passThroughFunctionFrameSectionSources(T abstractServerCommandSource, List<T> list, ContextChain<T> contextChain, ChainModifiers executionFlags, ExecutionControl<T> executionControl, CallbackInfo ci) {
         if(!(abstractServerCommandSource instanceof CommandSourceStack source)) return;
-        var pauseContext = PauseContext.Companion.getCurrentPauseContext().get();
+        var pauseContext = getOrNull(PauseContext.Companion.getCurrentPauseContext());
         if(pauseContext == null) return;
         var debugFrame = pauseContext.peekDebugFrame();
         if(!(debugFrame instanceof FunctionDebugFrame functionDebugFrame)) return;

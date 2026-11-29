@@ -33,6 +33,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+
 @Mixin(BuildContexts.class)
 public class BuildContextsMixin<T extends ExecutionCommandSource<T>> implements DebugPauseHandlerCreatorIndexConsumer {
 
@@ -49,7 +51,7 @@ public class BuildContextsMixin<T extends ExecutionCommandSource<T>> implements 
     )
     private void command_crafter$initCommandInfo(T baseSource, List<T> sources, ExecutionContext<T> context, Frame frame, ChainModifiers flags, CallbackInfo ci, @Share("commandInfo") LocalRef<FunctionDebugFrame.CommandInfo> commandInfoRef, @Share("debugFrame") LocalRef<FunctionDebugFrame> debugFrameRef) {
         if (!(baseSource instanceof CommandSourceStack)) return;
-        var pauseContext = PauseContext.Companion.getCurrentPauseContext().get();
+        var pauseContext = getOrNull(PauseContext.Companion.getCurrentPauseContext());
         if(pauseContext == null) return;
         var debugFrame = pauseContext.peekDebugFrame();
         if(!(debugFrame instanceof FunctionDebugFrame functionDebugFrame)) return;

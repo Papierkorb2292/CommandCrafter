@@ -20,13 +20,11 @@ public class OptionalTermsMixin<S> {
             )
     )
     private boolean command_crafter$branchAnalyzingResult(Term<S> term, ParseState<S> parsingState, Scope parseResults, Control cut, Operation<Boolean> op) {
-        var branchCallback = PackratParserAdditionalArgs.INSTANCE.branchAllArgs();
-        boolean result = false;
-        try {
-            result = op.call(term, parsingState, parseResults, cut);
-        } finally {
-            branchCallback.invoke(result);
-        }
-        return result;
+        return PackratParserAdditionalArgs.INSTANCE.branchAllArgs(
+                () -> {
+                    boolean result = op.call(term, parsingState, parseResults, cut);
+                    return new kotlin.Pair<>(result, result);
+                }
+        );
     }
 }

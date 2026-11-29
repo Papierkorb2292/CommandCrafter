@@ -20,8 +20,6 @@ import net.papierkorb2292.command_crafter.editor.processing.helper.FileAnalyseHa
 import net.papierkorb2292.command_crafter.editor.processing.symbols.ImmutableSymbolAccess
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolAnalyzeMode
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolFileInfo
-import net.papierkorb2292.command_crafter.helper.runWithValue
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage
@@ -48,7 +46,7 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
                 .getOrNull()
         } else null
         val analyzingResult = if(tagRegistry != null) {
-            CURRENT_TAG_ANALYZING_REGISTRY.runWithValue(tagRegistry) {
+            ScopedValue.where(CURRENT_TAG_ANALYZING_REGISTRY, tagRegistry).call<_, Nothing> {
                 analyze(file, languageServer, documentSymbolAccess, stopInfo, fileDecoder)
             }
         } else Companion.analyze(file, languageServer, documentSymbolAccess, stopInfo, fileDecoder)
@@ -65,7 +63,7 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
 
     companion object {
         const val JSON_ANALYZER_CONFIG_PATH_PREFIX = ".json"
-        val CURRENT_TAG_ANALYZING_REGISTRY = ThreadLocal<HolderLookup.RegistryLookup<*>>()
+        val CURRENT_TAG_ANALYZING_REGISTRY = ScopedValue.newInstance<HolderLookup.RegistryLookup<*>>()
 
         private val sharedSymbolType = SymbolFileInfo("json", SymbolAnalyzeMode.Analyzer)
 
@@ -102,8 +100,8 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
                 }
             )
 
-            DataObjectDecoding.BUILTIN_REGISTRY_OVERRIDE.runWithValueSwap(languageServer.dynamicRegistryManager) {
-                VanillaLanguage.IS_ANALYZING_COMMANDS.runWithValueSwap(true) {
+            return ScopedValue.where(DataObjectDecoding.BUILTIN_REGISTRY_OVERRIDE, languageServer.dynamicRegistryManager)
+                .where(VanillaLanguage.IS_ANALYZING_COMMANDS, true).call<AnalyzingResult, Nothing> {
                     var result = AnalyzingResourceCreator.tryAnalyseOnlyMacroModification(directiveReader)
                     if(result == null) {
                         // No cache hit, parse JSON instead
@@ -113,23 +111,20 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
                         val parsedStringRangeTree = try {
                             StringRangeTreeJsonReader(reader).read(Strictness.LENIENT, true)
                         } catch(e: IOException) {
-                            return result
+                            return@call result
                         }
-
                         TreeOperations.forJson(
                             parsedStringRangeTree,
                             directiveReader,
                             concatenatedLines
                         ).analyzeFull(result, fileDecoder)
-
                         directiveReader.resourceCreator.storeCache(file, result)
-                        return directiveReader.resourceCreator.overlayMacros(result)
+                        directiveReader.resourceCreator.overlayMacros(result)
                     } else {
                         // There is no new outermost analyzing result for the cache, since only a macro was changed
                         directiveReader.resourceCreator.storeCacheKeepAnalyzingResult(file)
-                        return result
+                        result
                     }
-                }
             }
         }
 

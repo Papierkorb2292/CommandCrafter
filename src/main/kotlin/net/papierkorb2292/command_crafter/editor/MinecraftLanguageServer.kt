@@ -26,7 +26,6 @@ import net.papierkorb2292.command_crafter.editor.scoreboardStorageViewer.api.Fil
 import net.papierkorb2292.command_crafter.editor.scoreboardStorageViewer.api.RenameParams
 import net.papierkorb2292.command_crafter.helper.DaemonThreadFactory
 import net.papierkorb2292.command_crafter.helper.SizeLimitedCallbackLinkedBlockingQueue
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.mixin.editor.processing.IdentifierAccessor
 import org.apache.logging.log4j.core.pattern.AnsiEscape
 import org.eclipse.lsp4j.*
@@ -361,7 +360,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                 val analyzer = file.analyzeFile(this@MinecraftLanguageServer) ?: return emptyCompletionsDefault
                 val cursor = AnalyzingResult.getCursorFromPosition(params.position, file.createFileMappingInfo())
                 return file.registerAnalyzerCancel(analyzer, analyzer.result.thenComposeAsync({ analyzingResult ->
-                    val completions = DataObjectDecoding.BUILTIN_REGISTRY_OVERRIDE.runWithValueSwap(dynamicRegistryManager) {
+                    val completions = ScopedValue.where(DataObjectDecoding.BUILTIN_REGISTRY_OVERRIDE, dynamicRegistryManager).call<_, Nothing> {
                         analyzingResult.getCompletions(cursor, params.context)
                     } ?: return@thenComposeAsync emptyCompletionsDefault
                     completions.thenApply {

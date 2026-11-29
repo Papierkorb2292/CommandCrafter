@@ -20,11 +20,6 @@ public class LookaheadTermMixin<S> {
             )
     )
     private boolean command_crafter$clearAdditionalArgs(Term<S> term, ParseState<S> parsingState, Scope parseResults, Control cut, Operation<Boolean> op) {
-        var restoreCallback = PackratParserAdditionalArgs.INSTANCE.temporarilyClearArgs();
-        try {
-            return op.call(term, parsingState, parseResults, cut);
-        } finally {
-            restoreCallback.invoke();
-        }
+        return PackratParserAdditionalArgs.INSTANCE.temporarilyClearArgs(() -> op.call(term, parsingState, parseResults, cut));
     }
 }

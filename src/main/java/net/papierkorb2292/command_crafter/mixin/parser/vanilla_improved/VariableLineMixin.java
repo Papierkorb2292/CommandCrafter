@@ -11,7 +11,6 @@ import net.papierkorb2292.command_crafter.parser.number_provider.TermNumberProvi
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-import static net.papierkorb2292.command_crafter.helper.UtilKt.runWithValueSwap;
 
 @Mixin(MacroFunction.MacroEntry.class)
 public class VariableLineMixin<T extends ExecutionCommandSource<T>> {
@@ -23,6 +22,8 @@ public class VariableLineMixin<T extends ExecutionCommandSource<T>> {
             )
     )
     private UnboundEntryAction<Runtime> command_crafter$disallowNumberProviderExpressions(CommandParser<Runtime> parser, StringReader input, Operation<UnboundEntryAction<Runtime>> op) {
-        return runWithValueSwap(TermNumberProvider.INSTANCE.getDISALLOW_EXPRESSIONS(), true, () -> op.call(parser, input));
+        return ScopedValue
+                .where(TermNumberProvider.INSTANCE.getDISALLOW_EXPRESSIONS(), true)
+                .call(() -> op.call(parser, input));
     }
 }

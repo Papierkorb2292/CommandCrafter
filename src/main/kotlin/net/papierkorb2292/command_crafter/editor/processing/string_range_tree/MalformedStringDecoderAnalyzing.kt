@@ -11,7 +11,6 @@ import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCre
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecoderBehavior
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.helper.getOrNull
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.mixin.editor.processing.CompilableStringCommandParserHelperAccessor
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import org.eclipse.lsp4j.Diagnostic
@@ -20,21 +19,21 @@ import java.util.*
 import kotlin.jvm.optionals.getOrNull
 
 class MalformedStringDecoderAnalyzing<TContext>(private val contextGetter: (Dynamic<out Any>) -> TContext, private val analyzer: StringAnalyzer<TContext>) {
-    private val codecInput = ThreadLocal<Dynamic<out Any>>()
+    private val codecInput = ScopedValue.newInstance<Dynamic<out Any>>()
 
     fun <A: Any> wrapCodec(delegate: Codec<A>): Codec<A> = object : Codec<A> {
         override fun <T : Any> encode(input: A, ops: DynamicOps<T>, prefix: T): DataResult<T> =
             delegate.encode(input, ops, prefix)
 
         override fun <T : Any> decode(ops: DynamicOps<T>, input: T): DataResult<Pair<A, T>> =
-            codecInput.runWithValueSwap(Dynamic(ops, input)) {
+            ScopedValue.where(codecInput, Dynamic(ops, input)).call<_, Nothing> {
                 delegate.decode(ops, input)
             }
     }
 
     fun <A: Any> wrapDecoder(delegate: Decoder<A>): Decoder<A> = object : Decoder<A> {
         override fun <T : Any> decode(ops: DynamicOps<T>, input: T): DataResult<Pair<A, T>> =
-            codecInput.runWithValueSwap(Dynamic(ops, input)) {
+            ScopedValue.where(codecInput, Dynamic(ops, input)).call<_, Nothing> {
                 delegate.decode(ops, input)
             }
     }

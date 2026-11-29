@@ -10,7 +10,6 @@ import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.Da
 import net.papierkorb2292.command_crafter.editor.processing.symbols.ImmutableSymbolAccess
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolAnalyzeMode
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolFileInfo
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.Language
 import net.papierkorb2292.command_crafter.parser.LanguageManager
@@ -48,8 +47,8 @@ class McFunctionAnalyzer(
                 loadCache(file, commandTree)
             }
         )
-        DataObjectDecoding.BUILTIN_REGISTRY_OVERRIDE.runWithValueSwap(languageServer.dynamicRegistryManager) {
-            VanillaLanguage.IS_ANALYZING_COMMANDS.runWithValueSwap(true) {
+        return ScopedValue.where(DataObjectDecoding.BUILTIN_REGISTRY_OVERRIDE, languageServer.dynamicRegistryManager)
+            .where(VanillaLanguage.IS_ANALYZING_COMMANDS, true).call<_, Nothing> {
                 var result = AnalyzingResourceCreator.tryAnalyseOnlyMacroModification(reader)
                 if(result == null) {
                     // No cache hit, parse function instead
@@ -69,10 +68,10 @@ class McFunctionAnalyzer(
                 }
                 result = result.filterDisabledFeatures(languageServer.featureConfig, listOf(ANALYZER_CONFIG_PATH, ""))
                 if(resultWrapper != null)
-                    return resultWrapper(languageServer, result)
-                return result
+                    resultWrapper(languageServer, result)
+                else
+                    result
             }
-        }
     }
 
     override fun addSymbolTypes() {

@@ -35,8 +35,8 @@ import net.papierkorb2292.command_crafter.editor.processing.TokenType.Companion.
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.*
 import net.papierkorb2292.command_crafter.editor.processing.helper.*
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.MalformedStringDecoderAnalyzing
+import net.papierkorb2292.command_crafter.helper.getOrFalse
 import net.papierkorb2292.command_crafter.helper.getOrNull
-import net.papierkorb2292.command_crafter.helper.runWithValue
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.NamespacedIdRule
 import net.papierkorb2292.command_crafter.parser.helper.REGISTRY_AWARE_STATE_CODEC
@@ -44,6 +44,7 @@ import net.papierkorb2292.command_crafter.parser.helper.repeatUntilInputEnd
 import net.papierkorb2292.command_crafter.parser.helper.wrapTermSkipToNextEntryIfMalformed
 import net.papierkorb2292.command_crafter.parser.helper.wrapTermWithSemanticToken
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage
+import org.apache.commons.lang3.mutable.MutableObject
 import org.eclipse.lsp4j.*
 import java.util.*
 import java.util.concurrent.CompletableFuture
@@ -67,8 +68,8 @@ import kotlin.to
  * A transpiler from a custom expression syntax to number providers
  */
 object TermNumberProvider {
-    val DISALLOW_EXPRESSIONS = ThreadLocal<Boolean>()
     private val mapCodecs = mutableSetOf<MapCodec<*>>()
+    val DISALLOW_EXPRESSIONS = ScopedValue.newInstance<Boolean>()
 
     fun register() {
         val intCodec = getProviderCodec(INT_NUMBER_PROVIDER_TYPE)
@@ -89,7 +90,7 @@ object TermNumberProvider {
 
     fun <T: Any> disallowCodecTermSuggestions(codec: Codec<T>): Codec<T> = Codec.of(
         codec,
-        codec.withConditionalThreadLocal(CodecTransformers.REGISTRY_SUGGESTIONS_BLACKLIST, mapCodecs) { DISALLOW_EXPRESSIONS.getOrNull() == true }
+        codec.withConditionalScopedValue(CodecTransformers.REGISTRY_SUGGESTIONS_BLACKLIST, mapCodecs) { DISALLOW_EXPRESSIONS.getOrFalse() }
     )
 
     private val VAR_NAME_CODEC = Codec.STRING.validate { name ->
@@ -131,41 +132,37 @@ object TermNumberProvider {
                 else null
             )
 
-            PackratParserAdditionalArgs.analyzingResult.set(PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(result.copyInput()))
-            PackratParserAdditionalArgs.setupFurthestAnalyzingResultStart()
-            PackratParserAdditionalArgs.allowMalformed.set(true)
-
-            try {
-                try {
-                    grammar.parseForCommands(CommandArgumentParser.RegistryAwareState.Simple(reader, behavior.registries ?: return@MalformedStringDecoderAnalyzing))
-                } catch(_: CommandSyntaxException) {}
-                val range = StringRange(0, string.content.length)
-                PackratParserAdditionalArgs.popAnalyzingResult(result, range)
-                // Add packrat suggestions and don't conflict with the syntax node from popAnalyzingResult on the language channel
-                result.addContinuouslyMappedPotentialSyntaxNode(AnalyzingResult.LANGUAGE_COMPLETION_CHANNEL + "_packrat", range, object : PotentialSyntaxNode {
-                    override fun getCompletions(cursor: Int, context: CompletionContext?): CompletableFuture<List<CompletionItem>> {
-                        val line = AnalyzingResult.getPositionFromCursor(cursor, result.mappingInfo).line
-                        val input = reader.string.substring(0, result.mappingInfo.cursorMapper.mapToTarget(cursor))
-                        PackratParserAdditionalArgs.allowMalformed.runWithValue(true) {
-                            return grammar.parseForSuggestions(
-                                CommandContextBuilder(
-                                    reader.resourceCreator.commandTree.dispatcher,
-                                    reader.resourceCreator.source,
-                                    reader.resourceCreator.commandTree.dispatcher.root,
-                                    0
-                                ).build(input),
-                                CommandArgumentParser.RegistryAwareState.FACTORY,
-                                SuggestionsBuilder(input, input.lowercase(Locale.ROOT), 0)
-                            ).thenApply { suggestions ->
-                                suggestions.list.map { it.toCompletionItem(reader, line, cursor) }
+            ScopedValue.where(PackratParserAdditionalArgs.analyzingResult, PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(result.copyInput()))
+                .where(PackratParserAdditionalArgs.allowMalformed, true)
+                .where(PackratParserAdditionalArgs.furthestAnalyzingResult, MutableObject(0 to null))
+                .call<_, Nothing> {
+                    try {
+                        grammar.parseForCommands(CommandArgumentParser.RegistryAwareState.Simple(reader, behavior.registries ?: return@call))
+                    } catch(_: CommandSyntaxException) {}
+                    val range = StringRange(0, string.content.length)
+                    PackratParserAdditionalArgs.popAnalyzingResult(result, range)
+                    // Add packrat suggestions and don't conflict with the syntax node from popAnalyzingResult on the language channel
+                    result.addContinuouslyMappedPotentialSyntaxNode(AnalyzingResult.LANGUAGE_COMPLETION_CHANNEL + "_packrat", range, object : PotentialSyntaxNode {
+                        override fun getCompletions(cursor: Int, context: CompletionContext?): CompletableFuture<List<CompletionItem>> {
+                            val line = AnalyzingResult.getPositionFromCursor(cursor, result.mappingInfo).line
+                            val input = reader.string.substring(0, result.mappingInfo.cursorMapper.mapToTarget(cursor))
+                            val completions = ScopedValue.where(PackratParserAdditionalArgs.allowMalformed, true).call<CompletableFuture<List<CompletionItem>>, Nothing> {
+                                grammar.parseForSuggestions(
+                                    CommandContextBuilder(
+                                        reader.resourceCreator.commandTree.dispatcher,
+                                        reader.resourceCreator.source,
+                                        reader.resourceCreator.commandTree.dispatcher.root,
+                                        0
+                                    ).build(input),
+                                    CommandArgumentParser.RegistryAwareState.FACTORY,
+                                    SuggestionsBuilder(input, input.lowercase(Locale.ROOT), 0)
+                                ).thenApply { suggestions ->
+                                    suggestions.list.map { it.toCompletionItem(reader, line, cursor) }
+                                }
                             }
+                            return completions
                         }
-                    }
-                })
-            } finally {
-                PackratParserAdditionalArgs.allowMalformed.remove()
-                PackratParserAdditionalArgs.analyzingResult.remove()
-                PackratParserAdditionalArgs.furthestAnalyzingResult.remove()
+                  })
             }
         })
         val analyzingDecoder = stringAnalyzing.wrapDecoder(Codec.PASSTHROUGH.flatMap { dynamic ->
@@ -201,7 +198,7 @@ object TermNumberProvider {
                 }
             },
             { throw NotImplementedError("Terms can't be encoded") }
-        ).conditionalDecode({ VanillaLanguage.IS_ANALYZING_COMMANDS.getOrNull() != true }, analyzingDecoder)
+        ).conditionalDecode({ !VanillaLanguage.IS_ANALYZING_COMMANDS.getOrFalse() }, analyzingDecoder)
     }
 
     /**
@@ -225,7 +222,7 @@ object TermNumberProvider {
                 )
             } },
             { throw NotImplementedError("Terms can't be encoded") }
-        ).conditionalDecode({ DISALLOW_EXPRESSIONS.getOrNull() != true }, object : MapDecoder<TNumberProvider> {
+        ).conditionalDecode({ !DISALLOW_EXPRESSIONS.getOrFalse() }, object : MapDecoder<TNumberProvider> {
             override fun <T: Any> decode(
                 ops: DynamicOps<T>,
                 input: MapLike<T>,

@@ -9,7 +9,6 @@ import it.unimi.dsi.fastutil.chars.CharSet
 import it.unimi.dsi.fastutil.chars.CharSets
 import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.util.parsing.packrat.Suggestion
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage
 import java.util.concurrent.CompletableFuture
 
@@ -33,7 +32,7 @@ object UnicodeNameSuggestionSupplier : SuggestionContext.Provider, Suggestion {
     override fun getSuggestions(context: CommandContext<out SuggestionContext>, suggestionsBuilder: SuggestionsBuilder): CompletableFuture<Suggestions> {
         return CompletableFuture.supplyAsync {
             // The characters are already unique and sorted. This saves a lot of time
-            VanillaLanguage.SKIP_SUGGESTION_SORT_AND_DISTINCT.runWithValueSwap(true) {
+            ScopedValue.where(VanillaLanguage.SKIP_SUGGESTION_SORT_AND_DISTINCT, true).call<_, Nothing> {
                 SuggestionContext.suggest(
                     characters,
                     suggestionsBuilder,

@@ -30,6 +30,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+
 @Mixin(CallFunction.class)
 public class CallFunctionMixin<T extends ExecutionCommandSource<T>> {
 
@@ -42,7 +44,7 @@ public class CallFunctionMixin<T extends ExecutionCommandSource<T>> {
             at = @At("RETURN")
     )
     private void command_crafter$createFunctionDebugFrame(T abstractServerCommandSource, ExecutionContext<T> commandExecutionContext, Frame frame, CallbackInfo ci) {
-        var pauseContext = PauseContext.Companion.getCurrentPauseContext().get();
+        var pauseContext = getOrNull(PauseContext.Companion.getCurrentPauseContext());
         if (pauseContext == null || !(function instanceof DebugInformationContainer<?,?> container))
             return;
         //noinspection unchecked
@@ -94,7 +96,7 @@ public class CallFunctionMixin<T extends ExecutionCommandSource<T>> {
             )
     )
     private CommandResultCallback command_crafter$saveReturnValue(CommandResultCallback returnValueConsumer, T abstractServerCommandSource, ExecutionContext<T> commandExecutionContext, Frame frame) {
-        var pauseContext = PauseContext.Companion.getCurrentPauseContext().get();
+        var pauseContext = getOrNull(PauseContext.Companion.getCurrentPauseContext());
         if (pauseContext == null)
             return returnValueConsumer;
         var currentFrameDepth =  pauseContext.getDebugFrameDepth();

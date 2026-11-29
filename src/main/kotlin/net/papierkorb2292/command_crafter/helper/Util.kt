@@ -65,27 +65,25 @@ inline fun <T> Semaphore.withAcquired(block: () -> T): T {
     }
 }
 
+fun <T> ScopedValue<T>.getOrNull(): T? =
+    if(isBound) get() else null
+
 fun <T> ThreadLocal<T>.getOrNull(): T? =
     get().also { if(it == null) remove() }
 
-inline fun <TValue, TResult> ThreadLocal<TValue>.runWithValue(value: TValue, block: () -> TResult): TResult {
-    set(value)
-    try {
-        return block()
-    } finally {
-        remove()
-    }
-}
-
 inline fun <TValue, TResult> ThreadLocal<TValue>.runWithValueSwap(value: TValue?, block: () -> TResult): TResult {
-    val prev = get()
+    val previousValue = get()
     if(value != null) set(value) else remove()
     try {
         return block()
     } finally {
-        if(prev == null) remove() else set(prev)
+        if(previousValue == null) remove() else set(previousValue)
     }
 }
+
+fun ScopedValue<Boolean>.getOrFalse(): Boolean =
+    // get() could still return null in some cases, like after PackratParserAdditionalArgs.temporarilyClearArgs()
+    if(isBound) (get() ?: false) else false
 
 fun <R> (() -> R).memoize(): () -> R = lazy(this)::value
 

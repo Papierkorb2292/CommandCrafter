@@ -40,10 +40,6 @@ import net.papierkorb2292.command_crafter.editor.EditorConnectionManager
 import net.papierkorb2292.command_crafter.editor.McFunctionAnalyzer
 import net.papierkorb2292.command_crafter.editor.MinecraftLanguageServer
 import net.papierkorb2292.command_crafter.editor.SocketEditorConnectionType
-import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCreator
-import net.papierkorb2292.command_crafter.editor.processing.ContextCompletionProvider
-import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
-import net.papierkorb2292.command_crafter.editor.processing.PackMetaAnalyzer
 import net.papierkorb2292.command_crafter.editor.processing.*
 import net.papierkorb2292.command_crafter.editor.processing.command_arguments.CommandArgumentAnalyzerService
 import net.papierkorb2292.command_crafter.editor.processing.helper.*
@@ -104,10 +100,10 @@ object ClientCommandCrafter : ClientModInitializer {
         MinecraftLanguageServer.addAnalyzer(McFunctionAnalyzer { languageServer, analyzingResult ->
             val finalResult = analyzingResult.copyActual()
             finalResult.combineWithPotentialWrapped(analyzingResult) { potentialNode ->
-                potentialNode.withCompletionThreadLocal(VanillaLanguage.SERVERSIDE_SUGGESTION_GETTER) { cursor, context ->
+                potentialNode.withCompletionScopedValue(VanillaLanguage.SERVERSIDE_SUGGESTION_GETTER) { cursor, context ->
                     val serverCompletionProvider = languageServer.minecraftServer.contextCompletionProvider
-                        ?: return@withCompletionThreadLocal null
-                    return@withCompletionThreadLocal {
+                        ?: return@withCompletionScopedValue null
+                    return@withCompletionScopedValue ServersideSuggestionGetter {
                         serverCompletionProvider.getFunctionCompletions(
                             ContextCompletionProvider.FunctionCompletionInfo(
                                 analyzingResult.mappingInfo.lines,

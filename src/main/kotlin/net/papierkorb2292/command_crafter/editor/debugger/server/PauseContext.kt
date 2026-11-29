@@ -15,7 +15,9 @@ import net.papierkorb2292.command_crafter.editor.debugger.server.breakpoints.Ser
 import net.papierkorb2292.command_crafter.editor.debugger.server.functions.CommandResult
 import net.papierkorb2292.command_crafter.editor.debugger.variables.VariablesReferenceMapper
 import net.papierkorb2292.command_crafter.editor.scoreboardStorageViewer.ServerScoreboardStorageFileSystem
+import net.papierkorb2292.command_crafter.helper.getOrFalse
 import net.papierkorb2292.command_crafter.helper.getOrNull
+import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.mixin.MinecraftServerAccessor
 import net.papierkorb2292.command_crafter.mixin.editor.CommandsAccessor
 import net.papierkorb2292.command_crafter.mixin.editor.debugger.ServerChunkCacheAccessor
@@ -29,10 +31,10 @@ import java.util.function.Supplier
 class PauseContext(val server: MinecraftServer, val oneTimeDebugConnection: EditorDebugConnection?, val pauseOnEntry: Boolean = false) : CommandResultContainer{
     companion object {
         val currentPauseContext = ThreadLocal<PauseContext>()
-        val isServerPaused = ThreadLocal<Boolean>()
+        val isServerPaused = ScopedValue.newInstance<Boolean>()
 
         fun trySetUpPauseContext(supplier: () -> PauseContext): Boolean {
-            if(currentPauseContext.get() != null) {
+            if(currentPauseContext.getOrNull() != null) {
                 return false
             }
             currentPauseContext.set(supplier())
@@ -44,14 +46,11 @@ class PauseContext(val server: MinecraftServer, val oneTimeDebugConnection: Edit
         }
 
         fun wrapExecution(executionPausedThrowable: ExecutionPausedThrowable) {
-            val pauseContext = currentPauseContext.get() ?: return
+            val pauseContext = currentPauseContext.getOrNull() ?: return
             executionPausedThrowable.wrapperConsumer.accept(object : ExecutionWrapper {
                 override fun runWrapped(inner: () -> Unit) {
-                    currentPauseContext.set(pauseContext)
-                    try {
+                    currentPauseContext.runWithValueSwap(pauseContext) {
                         inner.invoke()
-                    } finally {
-                        resetPauseContext()
                     }
                 }
             })
@@ -189,7 +188,7 @@ class PauseContext(val server: MinecraftServer, val oneTimeDebugConnection: Edit
     }
 
     fun initBreakpointPause(breakpoint: ServerBreakpoint<*>): Boolean {
-        if(isServerPaused.getOrNull() == true) {
+        if(isServerPaused.getOrFalse()) {
             // The server is already paused
             breakpoint.debugConnection.onBreakpointSkippedWithinPause()
             return false
@@ -222,7 +221,7 @@ class PauseContext(val server: MinecraftServer, val oneTimeDebugConnection: Edit
     }
 
     fun initPauseLocationReached(): Boolean {
-        if(isServerPaused.getOrNull() == true) {
+        if(isServerPaused.getOrFalse()) {
             // The server is already paused
             debugConnection?.onPauseLocationSkippedWithinPause()
             return false
@@ -242,71 +241,73 @@ class PauseContext(val server: MinecraftServer, val oneTimeDebugConnection: Edit
     fun suspend(executionPausedThrowable: Supplier<Throwable>) {
         if(!debugConnection!!.suspendServer)
             throw executionPausedThrowable.get()
-        val executionContext = CommandsAccessor.getCURRENT_EXECUTION_CONTEXT().get()
-        try {
-            // Clear contexts so other commands can run (for example through chat)
-            CommandsAccessor.getCURRENT_EXECUTION_CONTEXT().remove()
-            resetPauseContext()
-            isServerPaused.set(true)
-            suspendedServer = true
-            val tickDelayMs = 50
-            var lastTickMs = Util.getMillis()
+        currentPauseContext.runWithValueSwap(null) {
+            CommandsAccessor.getCURRENT_EXECUTION_CONTEXT().runWithValueSwap(null) {
+                ScopedValue.where(isServerPaused, true).run {
+                    // Clear contexts so other commands can run (for example through chat)
+                    resetPauseContext()
+                    suspendedServer = true
+                    val tickDelayMs = 50
+                    var lastTickMs = Util.getMillis()
 
-            // Flushing might be disabled, which would cause timeouts
-            // (for example when the world is being ticked at the moment, which is
-            // the case if for example the commands are run by a command block)
+                    // Flushing might be disabled, which would cause timeouts
+                    // (for example when the world is being ticked at the moment, which is
+                    // the case if for example the commands are run by a command block)
 
-            val flushDisabledNetworkHandlers = server.playerList.players.map {
-                it.connection
-            }.filter {
-                (it as ServerCommonPacketListenerImplAccessor).suspendFlushingOnServerThread
+                    val flushDisabledNetworkHandlers = server.playerList.players.map {
+                        it.connection
+                    }.filter {
+                        (it as ServerCommonPacketListenerImplAccessor).suspendFlushingOnServerThread
+                    }
+
+                    for(flushDisabledNetworkHandler in flushDisabledNetworkHandlers)
+                        flushDisabledNetworkHandler.resumeFlushing()
+
+                    // Tell clients that the server is frozen so they don't really continue ticking
+                    val serverAlreadyFrozen = server.tickRateManager().isFrozen
+                    if(!serverAlreadyFrozen)
+                        server.playerList.broadcastAll(
+                            ClientboundTickingStatePacket(
+                                server.tickRateManager().tickrate(),
+                                true
+                            )
+                        )
+
+                    val profiler = Profiler.get()
+                    while(isPaused) {
+                        val sleepDurationMs = lastTickMs + tickDelayMs - Util.getMillis()
+                        if(sleepDurationMs > 0)
+                            Thread.sleep(sleepDurationMs)
+                        profiler.push("debuggerSuspendedTick")
+                        lastTickMs = Util.getMillis()
+                        // Prevent watchdog from killing the server due to a too long tick
+                        (server as MinecraftServerAccessor).setNextTickTimeNanos(Util.getNanos())
+                        // Tick network handlers to keep connections alive
+                        // Copy list in case 'callBaseTick' disconnects a player, which would modify the player list
+                        for(player in server.playerList.players.toList())
+                            (player.connection as ServerCommonPacketListenerImplAccessor).callKeepConnectionAlive()
+                        server.packetProcessor().processQueuedPackets()
+                        NetworkServerConnectionHandler.processServerPackets()
+                        ServerScoreboardStorageFileSystem.runUpdates()
+                        for(level in server.allLevels)
+                            (level.chunkSource as ServerChunkCacheAccessor).callBroadcastChangedChunks(profiler)
+                        profiler.pop()
+                    }
+
+                    for(flushDisabledNetworkHandler in flushDisabledNetworkHandlers)
+                        flushDisabledNetworkHandler.suspendFlushing()
+
+                    if(!serverAlreadyFrozen)
+                        server.playerList.broadcastAll(
+                            ClientboundTickingStatePacket(
+                                server.tickRateManager().tickrate(),
+                                false
+                            )
+                        )
+
+                    suspendedServer = false
+                }
             }
-
-            for(flushDisabledNetworkHandler in flushDisabledNetworkHandlers)
-                flushDisabledNetworkHandler.resumeFlushing()
-
-            // Tell clients that the server is frozen so they don't really continue ticking
-            val serverAlreadyFrozen = server.tickRateManager().isFrozen
-            if(!serverAlreadyFrozen)
-                server.playerList.broadcastAll(ClientboundTickingStatePacket(server.tickRateManager().tickrate(), true))
-
-            val profiler = Profiler.get()
-            while(isPaused) {
-                val sleepDurationMs = lastTickMs + tickDelayMs - Util.getMillis()
-                if(sleepDurationMs > 0)
-                    Thread.sleep(sleepDurationMs)
-                profiler.push("debuggerSuspendedTick")
-                lastTickMs = Util.getMillis()
-                // Prevent watchdog from killing the server due to a too long tick
-                (server as MinecraftServerAccessor).setNextTickTimeNanos(Util.getNanos())
-                // Tick network handlers to keep connections alive
-                // Copy list in case 'callBaseTick' disconnects a player, which would modify the player list
-                for(player in server.playerList.players.toList())
-                    (player.connection as ServerCommonPacketListenerImplAccessor).callKeepConnectionAlive()
-                server.packetProcessor().processQueuedPackets()
-                NetworkServerConnectionHandler.processServerPackets()
-                ServerScoreboardStorageFileSystem.runUpdates()
-                for(level in server.allLevels)
-                    (level.chunkSource as ServerChunkCacheAccessor).callBroadcastChangedChunks(profiler)
-                profiler.pop()
-            }
-
-            for(flushDisabledNetworkHandler in flushDisabledNetworkHandlers)
-                flushDisabledNetworkHandler.suspendFlushing()
-
-            if(!serverAlreadyFrozen)
-                server.playerList.broadcastAll(
-                    ClientboundTickingStatePacket(
-                        server.tickRateManager().tickrate(),
-                        false
-                    )
-                )
-
-            suspendedServer = false
-        } finally {
-            CommandsAccessor.getCURRENT_EXECUTION_CONTEXT().set(executionContext)
-            currentPauseContext.set(this)
-            isServerPaused.remove()
         }
     }
 

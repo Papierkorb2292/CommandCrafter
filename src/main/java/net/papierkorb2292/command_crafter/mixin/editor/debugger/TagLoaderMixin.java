@@ -1,6 +1,7 @@
 package net.papierkorb2292.command_crafter.mixin.editor.debugger;
 
 import com.google.gson.JsonElement;
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -44,7 +45,7 @@ import java.util.stream.Collectors;
 public class TagLoaderMixin<T> implements FinalTagContentProvider {
 
     @Shadow @Final private String directory;
-    private final ThreadLocal<Map<Identifier, List<TagLoader.EntryWithSource>>> command_crafter$parsedTags = new ThreadLocal<>();
+    private final ScopedValue<Map<Identifier, List<TagLoader.EntryWithSource>>> command_crafter$parsedTags = ScopedValue.newInstance();
     private final Map<PackagedId, FileMappingInfo> command_crafter$tagFileLines = new ConcurrentHashMap<>(64);
     private final Map<Identifier, Collection<TagFinalEntriesValueGetter.FinalEntry>> command_crafter$finalEntries = new HashMap<>();
 
@@ -84,32 +85,25 @@ public class TagLoaderMixin<T> implements FinalTagContentProvider {
             )
     )
     private DataResult<TagFile> command_crafter$provideElementRanges(Codec<TagFile> instance, Dynamic<JsonElement> dynamic, Operation<DataResult<TagFile>> op, @Local Resource resource) throws IOException {
-        try {
-            var contentReader = new StringReader(resource.openAsReader().lines().collect(Collectors.joining("\n")));
-            var stringRangeTree = new StringRangeTreeJsonReader(contentReader).read(Strictness.LENIENT, false);
-            // Copy to HashMap because the StringRangeTree doesn't contain the instances that are passed to the codec, so it can't use the IdentityHashMap
-            FunctionTagDebugHandler.Companion.getTAG_PARSING_ELEMENT_RANGES().set(new HashMap<>(stringRangeTree.getRanges()));
-            return op.call(instance, dynamic);
-        } finally {
-            FunctionTagDebugHandler.Companion.getTAG_PARSING_ELEMENT_RANGES().remove();
-        }
+        var contentReader = new StringReader(resource.openAsReader().lines().collect(Collectors.joining("\n")));
+        var stringRangeTree = new StringRangeTreeJsonReader(contentReader).read(Strictness.LENIENT, false);
+        // Copy to HashMap because the StringRangeTree doesn't contain the instances that are passed to the codec, so it can't use the IdentityHashMap
+        return ScopedValue
+                .where(
+                        FunctionTagDebugHandler.Companion.getTAG_PARSING_ELEMENT_RANGES(),
+                        new HashMap<>(stringRangeTree.getRanges())
+                )
+                .call(() -> op.call(instance, dynamic));
     }
     
-    @Inject(
-            method = "build",
-            at = @At("HEAD")
-    )
-    private void command_crafter$storeParsedTags(Map<Identifier, List<TagLoader.EntryWithSource>> parsedTags, CallbackInfoReturnable<Map<Identifier, Collection<T>>> cir) {
-        command_crafter$parsedTags.set(parsedTags);
+    @WrapMethod(method = "build")
+    private Map<Identifier, Collection<T>> command_crafter$storeParsedTags(
+            Map<Identifier, List<TagLoader.EntryWithSource>> parsedTags,
+            Operation<Map<Identifier, Collection<T>>> original
+    ) {
         command_crafter$finalEntries.clear();
-    }
-
-    @Inject(
-            method = "build",
-            at = @At("RETURN")
-    )
-    private void command_crafter$buildBreakpointParsers(Map<Identifier, Collection<T>> finalEntries, CallbackInfoReturnable<Map<Identifier, Collection<T>>> cir) {
-        command_crafter$parsedTags.remove();
+        return ScopedValue.where(command_crafter$parsedTags, parsedTags)
+                .call(() -> original.call(parsedTags));
     }
 
     @Inject(

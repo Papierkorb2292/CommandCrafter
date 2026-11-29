@@ -59,33 +59,38 @@ public abstract class TagParserMixin<T> implements StringRangeTreeCreator<Tag>, 
             )
     )
     private T command_crafter$setAdditionalPackratParserArgs(Grammar<CommandParserState, T> instance, CommandParserState reader, Operation<T> op) {
-        var restoreArgsCallback = PackratParserAdditionalArgs.INSTANCE.temporarilyClearArgs();
-
-        PackratParserAdditionalArgs.INSTANCE.getAllowMalformed().set(command_crafter$allowMalformed);
-        StringRangeTree.PartialBuilder<Tag> partialStringRangeTreeBuilder = null;
-        if(command_crafter$stringRangeTreeBuilder != null) {
-            partialStringRangeTreeBuilder = new StringRangeTree.PartialBuilder<>();
-            PackratParserAdditionalArgs.INSTANCE.getNbtStringRangeTreeBuilder().set(new PackratParserAdditionalArgs.StringRangeTreeBranchingArgument<>(partialStringRangeTreeBuilder));
-        }
-        if(command_crafter$analyzingResult != null) {
-            PackratParserAdditionalArgs.INSTANCE.getAnalyzingResult().set(new PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(command_crafter$analyzingResult.copyInput()));
-        }
-        try {
-            final var tag = op.call(instance, reader);
-            if(command_crafter$analyzingResult != null) {
-                PackratParserAdditionalArgs.INSTANCE.popAnalyzingResult(command_crafter$analyzingResult, null);
+        return PackratParserAdditionalArgs.INSTANCE.temporarilyClearArgs(() -> {
+            final StringRangeTree.PartialBuilder<Tag> partialStringRangeTreeBuilder =
+                    command_crafter$stringRangeTreeBuilder != null
+                            ? new StringRangeTree.PartialBuilder<>()
+                            : null;
+            var carrier = ScopedValue.where(
+                    PackratParserAdditionalArgs.INSTANCE.getAllowMalformed(),
+                    command_crafter$allowMalformed
+            );
+            if (command_crafter$stringRangeTreeBuilder != null) {
+                carrier = carrier.where(
+                        PackratParserAdditionalArgs.INSTANCE.getNbtStringRangeTreeBuilder(),
+                        new PackratParserAdditionalArgs.StringRangeTreeBranchingArgument<>(partialStringRangeTreeBuilder)
+                );
             }
-            return tag;
-        } finally {
-            PackratParserAdditionalArgs.INSTANCE.getAllowMalformed().remove();
-            PackratParserAdditionalArgs.INSTANCE.getNbtStringRangeTreeBuilder().remove();
-            if(partialStringRangeTreeBuilder != null) {
-                partialStringRangeTreeBuilder.addToBasicBuilder(command_crafter$stringRangeTreeBuilder);
+            if (command_crafter$analyzingResult != null) {
+                carrier = carrier.where(
+                        PackratParserAdditionalArgs.INSTANCE.getAnalyzingResult(),
+                        new PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(command_crafter$analyzingResult.copyInput())
+                );
             }
-            PackratParserAdditionalArgs.INSTANCE.getAnalyzingResult().remove();
-            PackratParserAdditionalArgs.INSTANCE.getFurthestAnalyzingResult().remove();
-            restoreArgsCallback.invoke();
-        }
+            return carrier.call(() -> {
+                final var tag = op.call(instance, reader);
+                if (command_crafter$analyzingResult != null) {
+                    PackratParserAdditionalArgs.INSTANCE.popAnalyzingResult(command_crafter$analyzingResult, null);
+                }
+                if (partialStringRangeTreeBuilder != null) {
+                    partialStringRangeTreeBuilder.addToBasicBuilder(command_crafter$stringRangeTreeBuilder);
+                }
+                return tag;
+            });
+        });
     }
 
     private static MalformedStringDecoderAnalyzing<DataObjectDecoding.EmbeddedNbtDecoderData<?>> command_crafter$decoderAnalyzing;

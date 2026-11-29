@@ -82,7 +82,7 @@ import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.St
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringEscaper
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringRangeTreeJsonResourceAnalyzer.Companion.CURRENT_TAG_ANALYZING_REGISTRY
 import net.papierkorb2292.command_crafter.helper.getOrNull
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
+import net.papierkorb2292.command_crafter.helper.getOrFalse
 import net.papierkorb2292.command_crafter.mixin.editor.CommandBoxAccessor
 import net.papierkorb2292.command_crafter.mixin.editor.processing.BeehiveBlockEntityAccessor
 import net.papierkorb2292.command_crafter.mixin.editor.processing.LanguageImplAccessor
@@ -104,7 +104,7 @@ import kotlin.jvm.optionals.getOrNull
 @Suppress("unused")
 object CodecTransformers {
 
-    val EXTRA_CANONICAL_ID = ThreadLocal<Any>()
+    val EXTRA_CANONICAL_ID = ScopedValue.newInstance<Any>()
 
     @JvmStatic
     @CodecMod(target = Identifier::class, javaFieldRead = "com/mojang/serialization/Codec.STRING")
@@ -231,7 +231,7 @@ object CodecTransformers {
         }
     })
 
-    val REGISTRY_SUGGESTIONS_BLACKLIST = ThreadLocal<Set<Any>>()
+    val REGISTRY_SUGGESTIONS_BLACKLIST = ScopedValue.newInstance<Set<Any>>()
 
     private fun getFilteredIds(registry: Registry<*>, blacklist: Set<Any>?) =
         if(blacklist != null)
@@ -414,7 +414,7 @@ object CodecTransformers {
             }
         }.onlyContextBehavior()
 
-        return codec.conditionalDecode({ VanillaLanguage.IS_ANALYZING_COMMANDS.getOrNull() != true }, Codec.PASSTHROUGH.flatMap { dynamic ->
+        return codec.conditionalDecode({ !VanillaLanguage.IS_ANALYZING_COMMANDS.getOrFalse() }, Codec.PASSTHROUGH.flatMap { dynamic ->
             val decoder = dynamic.decode(stateDecoderProvider).result()
             val dummyPredicate = StatePropertiesPredicate.Builder.properties().build()
             if(decoder.isEmpty)
@@ -677,7 +677,7 @@ object CodecTransformers {
             ).apply(it) { _, _, _, _, _, _, _, _, _, _, _, -> }
         }))
 
-    val TYPED_ENTITY_DATA_FIELD_BLACKLIST = ThreadLocal<List<String>>()
+    val TYPED_ENTITY_DATA_FIELD_BLACKLIST = ScopedValue.newInstance<List<String>>()
 
     @JvmStatic
     @CodecMod(target = TypedEntityData::class, methodName = "codec")
@@ -722,7 +722,7 @@ object CodecTransformers {
     @JvmStatic
     @CodecMod(target = BeehiveBlockEntity.Occupant::class, codecField = "entity_data")
     fun applyBeeHiveOccupantDataBlacklist(codec: Codec<TypedEntityData<EntityType<*>>>): Codec<TypedEntityData<EntityType<*>>> =
-        Codec.of(codec, codec.withThreadLocal(TYPED_ENTITY_DATA_FIELD_BLACKLIST, BeehiveBlockEntityAccessor.getIGNORED_BEE_TAGS()))
+        Codec.of(codec, codec.withScopedValue(TYPED_ENTITY_DATA_FIELD_BLACKLIST, BeehiveBlockEntityAccessor.getIGNORED_BEE_TAGS()))
 
     @JvmStatic
     @CodecMod(target = FallingBlockEntity::class, methodName = "readAdditionalSaveData", javaFieldRead = "net/minecraft/nbt/CompoundTag.CODEC")
@@ -833,7 +833,7 @@ object CodecTransformers {
 
             if(!isMacro) {
                 reader.enterClosure(TopLevelClosure(VanillaLanguage.DEFAULT))
-                TermNumberProvider.DISALLOW_EXPRESSIONS.runWithValueSwap(true) {
+                ScopedValue.where(TermNumberProvider.DISALLOW_EXPRESSIONS, true).call<_, Nothing> {
                     val parseResults = reader.resourceCreator.commandTree.suggestionBox.parse(reader, reader.resourceCreator.source).parseResults()
                     val commandException = Commands.getParseException(parseResults)
                         ?: getContextChainError(parseResults, reader.string)
@@ -856,7 +856,7 @@ object CodecTransformers {
                     result.combineWithActual(commandAnalyzingResult)
                     result.combineWithPotentialWrapped(commandAnalyzingResult) { potentialNode ->
                         // Use the vanilla suggestions request
-                        potentialNode.withCompletionThreadLocal(VanillaLanguage.SERVERSIDE_SUGGESTION_GETTER) { cursor, context -> null }
+                        potentialNode.withCompletionScopedValue(VanillaLanguage.SERVERSIDE_SUGGESTION_GETTER) { cursor, context -> null }
                     }
                 }
             } else {
@@ -885,7 +885,7 @@ object CodecTransformers {
         // Don't use the decoder that could return errors while analyzing, all errors are handled by the above analyzer instead. This is
         // because it is not known whether the command is a template, which would be cached so it must be possible to add/remove errors without
         // reparsing this command. Still try to read in a string, so errors for non-string values are added and the string autocompletion is added.
-        return analyzing.wrapCodecWithoutError(codec.conditionalDecode({ VanillaLanguage.IS_ANALYZING_COMMANDS.getOrNull() != true }, Codec.STRING.map { defaultValue }))
+        return analyzing.wrapCodecWithoutError(codec.conditionalDecode({ !VanillaLanguage.IS_ANALYZING_COMMANDS.getOrFalse() }, Codec.STRING.map { defaultValue }))
     }
 
     private fun idContextGetter(): CodecSuggestionWrapper.ContextGetter<IdSuggestionContext<Nothing>> = { node, behavior ->
@@ -893,7 +893,7 @@ object CodecTransformers {
                 && node != EXTRA_CANONICAL_ID.getOrNull()
         IdSuggestionContext(namespaceOptional, null)
     }
-    private fun <TExtra> idContextGetter(threadLocal: ThreadLocal<TExtra>): CodecSuggestionWrapper.ContextGetter<IdSuggestionContext<TExtra>> = { node, behavior ->
+    private fun <TExtra> idContextGetter(threadLocal: ScopedValue<TExtra>): CodecSuggestionWrapper.ContextGetter<IdSuggestionContext<TExtra>> = { node, behavior ->
         val namespaceOptional = behavior.branchBehavior.nonCanonicalBehavior != ExtraDecoderBehavior.NonCanonicalBehavior.IGNORE
                 && node != EXTRA_CANONICAL_ID.getOrNull()
         IdSuggestionContext(namespaceOptional, threadLocal.getOrNull())

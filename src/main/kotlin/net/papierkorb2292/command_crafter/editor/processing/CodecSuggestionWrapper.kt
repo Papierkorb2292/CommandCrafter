@@ -19,8 +19,8 @@ class CodecSuggestionWrapper<A : Any, TContext>(private val delegate: Codec<A>, 
                 override fun <T : Any> suggestionModifier(suggestion: ExtraDecoderBehavior.PossibleValue<T>, ops: DynamicOps<T>): ExtraDecoderBehavior.PossibleValue<T> = suggestionProvider.suggestionModifier(suggestion, ops)
             }, suggestEmptyString)
 
-        fun <A : Any, TContext> withThreadLocal(delegate: Codec<A>, threadLocal: ThreadLocal<TContext>, suggestionProvider: ContextSuggestionsProvider<TContext?>): Codec<A> =
-            withContext(delegate, { _, _ -> threadLocal.getOrNull() }, suggestionProvider)
+        fun <A : Any, TContext> withScopedValue(delegate: Codec<A>, scopedValue: ScopedValue<TContext>, suggestionProvider: ContextSuggestionsProvider<TContext?>): Codec<A> =
+            withContext(delegate, { _, _ -> scopedValue.getOrNull() }, suggestionProvider)
 
         fun <A : Any, TContext> withContext(delegate: Codec<A>, contextGetter: ContextGetter<TContext>, suggestionProvider: ContextSuggestionsProvider<TContext>): Codec<A> =
             CodecSuggestionWrapper(delegate, contextGetter, suggestionProvider, false)

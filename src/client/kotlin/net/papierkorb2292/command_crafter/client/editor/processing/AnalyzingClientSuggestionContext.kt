@@ -92,14 +92,9 @@ class AnalyzingClientSuggestionContext(
         if(!hasNetworkHandler)
             return Suggestions.empty()
         val suggestionsGetter = VanillaLanguage.SERVERSIDE_SUGGESTION_GETTER.getOrNull()
-        val result = if(suggestionsGetter == null) {
+        return suggestionsGetter?.getSuggestions() ?:
             // Use vanilla suggestions
             clientCommandSource.customSuggestion(context)
-        } else {
-            suggestionsGetter()
-        }
-        VanillaLanguage.SERVERSIDE_SUGGESTION_GETTER.set { Suggestions.empty() } // Only allow once per completion invocation to reduce unnecessary processing
-        return result
     }
 
     override fun permissions(): PermissionSet = PermissionSet.ALL_PERMISSIONS

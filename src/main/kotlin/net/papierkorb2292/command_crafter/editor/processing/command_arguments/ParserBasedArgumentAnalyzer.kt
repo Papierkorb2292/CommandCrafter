@@ -11,6 +11,7 @@ import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResu
 import net.papierkorb2292.command_crafter.editor.processing.helper.PackratParserAdditionalArgs
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.helper.NodeAnalyzingExecutor
+import org.apache.commons.lang3.mutable.MutableObject
 import org.eclipse.lsp4j.CompletionItem
 import org.eclipse.lsp4j.CompletionItemKind
 
@@ -27,20 +28,15 @@ class ParserBasedArgumentAnalyzer : CommandArgumentAnalyzerService {
         analyzingExecutor: NodeAnalyzingExecutor,
         result: AnalyzingResult,
     ) {
-        PackratParserAdditionalArgs.analyzingResult.set(PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(result.copyInput()))
-        PackratParserAdditionalArgs.setupFurthestAnalyzingResultStart()
-        PackratParserAdditionalArgs.allowMalformed.set(true)
-
-        try {
-            try {
-                type.parse(reader)
-            } catch(_: CommandSyntaxException) {}
-            PackratParserAdditionalArgs.popAnalyzingResult(result, range)
-        } finally {
-            PackratParserAdditionalArgs.allowMalformed.remove()
-            PackratParserAdditionalArgs.analyzingResult.remove()
-            PackratParserAdditionalArgs.furthestAnalyzingResult.remove()
-        }
+        ScopedValue.where(PackratParserAdditionalArgs.analyzingResult, PackratParserAdditionalArgs.AnalyzingResultBranchingArgument(result.copyInput()))
+            .where(PackratParserAdditionalArgs.allowMalformed, true)
+            .where(PackratParserAdditionalArgs.furthestAnalyzingResult, MutableObject(0 to null))
+            .run {
+                try {
+                    type.parse(reader)
+                } catch(_: CommandSyntaxException) {}
+                PackratParserAdditionalArgs.popAnalyzingResult(result, range)
+            }
     }
 
     override fun modifyVanillaCompletion(completion: CompletionItem) {

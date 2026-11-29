@@ -33,14 +33,13 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
-import static net.papierkorb2292.command_crafter.helper.UtilKt.runWithValueSwap;
 
 @Mixin(RegistryDataCollector.class)
 public class RegistryDataCollectorMixin implements SyncedRegistriesListConsumer, IsCustomRegistrySyncContainer {
 
     private List<? extends RegistryDataLoader.RegistryData<?>> command_crafter$syncedRegistriesList;
     private boolean command_crafter$isCustomRegistrySync;
-    private static ThreadLocal<Set<ResourceKey<? extends Registry<?>>>> command_crafter$syncedRegistryKeys = new ThreadLocal<>();
+    private static ScopedValue<Set<? extends ResourceKey<? extends Registry<?>>>> command_crafter$syncedRegistryKeys = ScopedValue.newInstance();
 
     @Override
     public void command_crafter$setSyncedRegistriesList(@NotNull List<? extends RegistryDataLoader.RegistryData<?>> syncedRegistriesList) {
@@ -59,12 +58,10 @@ public class RegistryDataCollectorMixin implements SyncedRegistriesListConsumer,
             original.call(instance, consumer);
             return;
         }
-        command_crafter$syncedRegistryKeys.set(command_crafter$syncedRegistriesList.stream().map(RegistryDataLoader.RegistryData::key).collect(Collectors.toUnmodifiableSet()));
-        try {
+        final var keys = command_crafter$syncedRegistriesList.stream().map(RegistryDataLoader.RegistryData::key).collect(Collectors.toUnmodifiableSet());
+        ScopedValue.where(command_crafter$syncedRegistryKeys, keys).run(() -> {
             original.call(instance, consumer);
-        } finally {
-            command_crafter$syncedRegistryKeys.remove();
-        }
+        });
     }
 
     @ModifyExpressionValue(
@@ -131,11 +128,9 @@ public class RegistryDataCollectorMixin implements SyncedRegistriesListConsumer,
     )
     private CompletableFuture<RegistryAccess.Frozen> command_crafter$passCustomRegistrySyncToLoader(Map<ResourceKey<? extends Registry<?>>, RegistryDataLoader.NetworkedRegistryData> entries, ResourceProvider knownDataSource, List<HolderLookup.RegistryLookup<?>> contextRegistries, List<RegistryDataLoader.RegistryData<?>> registriesToLoad, Executor executor, Operation<CompletableFuture<RegistryAccess.Frozen>> op) {
         // Pass isCustomRegstrySync to the loader, so the load task can use it
-        return runWithValueSwap(
-                NetworkServerConnection.Companion.isCustomRegistrySync(),
-                command_crafter$isCustomRegistrySync,
-                () -> op.call(entries, knownDataSource, contextRegistries, registriesToLoad, executor)
-        );
+        return ScopedValue
+                .where(NetworkServerConnection.Companion.isCustomRegistrySync(), command_crafter$isCustomRegistrySync)
+                .call(() -> op.call(entries, knownDataSource, contextRegistries, registriesToLoad, executor));
     }
 
     @Override

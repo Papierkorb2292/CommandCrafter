@@ -32,11 +32,9 @@ public class CommandSuggestionsMixin {
             order = 2000 // Apply after partial id autocomplete, since we add our own partial id suggestions
     )
     private CompletableFuture<Suggestions> command_crafter$addCustomSuggestions(SuggestionBox.Result instance, int cursorPosition, Operation<CompletableFuture<Suggestions>> op) {
-        final var vanillaFuture = UtilKt.runWithValueSwap(
-                ResourceOrIdArgumentAnalyzer.Companion.getShouldSkipResourceOrIdSuggestions(),
-                true,
-                () -> op.call(instance, cursorPosition)
-        );
+        final var vanillaFuture = ScopedValue
+                .where(ResourceOrIdArgumentAnalyzer.Companion.getShouldSkipResourceOrIdSuggestions(), true)
+                .call(() -> op.call(instance, cursorPosition));
         return vanillaFuture.thenCompose(vanillaSuggestions ->
                 ClientCommandCrafter.INSTANCE.getCustomIngameSuggestions(instance.parseResults().getReader().getString(), cursorPosition).thenApply(customSuggestions -> {
                     if(vanillaSuggestions.isEmpty()) return customSuggestions;

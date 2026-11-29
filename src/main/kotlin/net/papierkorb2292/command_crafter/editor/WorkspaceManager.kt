@@ -155,8 +155,12 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
 
         val position = org.eclipse.lsp4j.Position()
         languageServer.symbolManager.modifyRegistry(type) { registry ->
-            registry.getOrCreateSymbol(id).declarations.workspaceLocations[uri] =
-                mutableListOf(SymbolLocationMap.SymbolLocation(org.eclipse.lsp4j.Range(position, position), null, null))
+            val locations = registry.getOrCreateSymbol(id).declarations.workspaceLocations
+            locations[uri] = mutableListOf(SymbolLocationMap.SymbolLocation(
+                org.eclipse.lsp4j.Range(position, position),
+                null,
+                null
+            ))
         }
 
         if(symbolInfo.analyzeMode == SymbolAnalyzeMode.NoAnalyzer)

@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import java.util.Map;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrFalse;
 
 @Mixin(targets = "net/minecraft/resources/RegistryDataLoader$2")
 public class RegistryDataLoaderNetworkFactoryMixin {
@@ -23,10 +24,8 @@ public class RegistryDataLoaderNetworkFactoryMixin {
             at = @At("TAIL")
     )
     private void command_crafter$fetchIsCustomRegistrySync(Map<?, ?> par1, ResourceProvider par2, CallbackInfo ci) {
-        var customRegistrySync = getOrNull(NetworkServerConnection.Companion.isCustomRegistrySync());
-        if(customRegistrySync != null) {
-            command_crafter$isCustomRegistrySync = customRegistrySync;
-        }
+        var customRegistrySync = getOrFalse(NetworkServerConnection.Companion.isCustomRegistrySync());
+        command_crafter$isCustomRegistrySync = customRegistrySync;
     }
 
     @ModifyExpressionValue(

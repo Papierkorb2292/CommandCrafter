@@ -6,6 +6,7 @@ import net.minecraft.commands.execution.Frame
 import net.minecraft.commands.CommandSourceStack
 import net.papierkorb2292.command_crafter.editor.debugger.server.CommandResultContainer
 import net.papierkorb2292.command_crafter.editor.debugger.server.PauseContext
+import net.papierkorb2292.command_crafter.helper.getOrNull
 
 /**
  * Pops debug frames until the specified depth is reached.
@@ -19,7 +20,7 @@ class ExitDebugFrameCommandAction(
 ) : EntryAction<CommandSourceStack> {
 
     override fun execute(context: ExecutionContext<CommandSourceStack>, frame: Frame) {
-        val pauseContext = PauseContext.currentPauseContext.get() ?: return
+        val pauseContext = PauseContext.currentPauseContext.getOrNull() ?: return
         frameResultContainer?.let {
             // A value of null means to the debug pause handler that no call
             // happened, thus, if the call didn't produce an output (meaning

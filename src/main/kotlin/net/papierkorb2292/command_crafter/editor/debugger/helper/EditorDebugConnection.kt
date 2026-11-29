@@ -11,6 +11,7 @@ import net.papierkorb2292.command_crafter.editor.debugger.DebugPauseActions
 import net.papierkorb2292.command_crafter.editor.debugger.server.PauseContext
 import net.papierkorb2292.command_crafter.editor.debugger.variables.VariablesReferencer
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
+import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import org.eclipse.lsp4j.debug.*
 import java.util.concurrent.CompletableFuture
 
@@ -75,14 +76,13 @@ fun EditorDebugConnection.setupOneTimeDebugTarget(server: MinecraftServer) {
     val oneTimeDebugTarget = oneTimeDebugTarget ?: return
     val pauseContext = PauseContext(server, this, oneTimeDebugTarget.stopOnEntry)
     lifecycle.configurationDoneEvent.thenRunAsync({
-        PauseContext.currentPauseContext.set(pauseContext)
-        try {
-            runOneTimeDebugTarget(server, oneTimeDebugTarget)
-        } catch (e: Throwable) {
-            if(e !is ExecutionPausedThrowable) throw e
-            PauseContext.wrapExecution(e)
-        } finally {
-            PauseContext.resetPauseContext()
+        PauseContext.currentPauseContext.runWithValueSwap(pauseContext) {
+            try {
+                runOneTimeDebugTarget(server, oneTimeDebugTarget)
+            } catch (e: Throwable) {
+                if(e !is ExecutionPausedThrowable) throw e
+                PauseContext.wrapExecution(e)
+            }
         }
     }, server)
 }

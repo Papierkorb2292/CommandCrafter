@@ -24,7 +24,6 @@ import net.papierkorb2292.command_crafter.editor.processing.TokenInfo
 import net.papierkorb2292.command_crafter.editor.processing.TokenType
 import net.papierkorb2292.command_crafter.editor.processing.helper.PackratParserAdditionalArgs
 import net.papierkorb2292.command_crafter.helper.getOrNull
-import net.papierkorb2292.command_crafter.helper.runWithValue
 import net.papierkorb2292.command_crafter.mixin.editor.SuggestionBoxAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.RegistryOpsAccessor
 
@@ -35,12 +34,12 @@ fun CommandNode<*>.visitChildrenRecursively(visitor: (CommandNode<*>) -> Unit) {
     }
 }
 
-val IS_BUILDING_CLIENTSIDE_COMMAND_TREE = ThreadLocal<Boolean>()
+val IS_BUILDING_CLIENTSIDE_COMMAND_TREE = ScopedValue.newInstance<Boolean>()
 
 fun <S> limitCommandTreeForSource(dispatcher: CommandDispatcher<S>, parseContext: PermissionSetSupplier): RootCommandNode<S> {
     val rootNode = RootCommandNode<S>()
     val newCommandTreeMapping = mutableMapOf<CommandNode<S>, CommandNode<S>>(dispatcher.root to rootNode)
-    IS_BUILDING_CLIENTSIDE_COMMAND_TREE.runWithValue(true) {
+    ScopedValue.where(IS_BUILDING_CLIENTSIDE_COMMAND_TREE, true).call<_, Nothing> {
         @Suppress("UNCHECKED_CAST")
         SuggestionBoxAccessor.callFillUsableCommands(
             dispatcher.root,

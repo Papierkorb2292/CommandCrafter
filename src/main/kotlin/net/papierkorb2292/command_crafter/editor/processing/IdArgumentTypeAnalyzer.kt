@@ -17,7 +17,13 @@ object IdArgumentTypeAnalyzer {
         result.semanticTokens.addMultiline(range, PARAMETER, 0)
         val fileRange = result.toFileRange(range)
         //TODO: Pass symbol kind as argument
-        val symbolNode = SymbolNode(packContentFileType, id, SymbolKind.Reference, SymbolLocationMap.SymbolLocation(fileRange, null, null), null)
+        val symbolNode = SymbolNode(
+            packContentFileType,
+            id,
+            SymbolKind.Reference,
+            SymbolLocationMap.SymbolLocation(fileRange, null, null),
+            null
+        )
         result.addSymbol(symbolNode)
         result.addMappedActualSyntaxNode(range, symbolNode.getActualSyntaxNode(reader.resourceCreator))
     }

@@ -15,7 +15,6 @@ import net.papierkorb2292.command_crafter.editor.processing.helper.AllowMalforme
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResultDataContainer
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.DataObjectDecoding
-import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.helper.NodeAnalyzingExecutor
 import org.eclipse.lsp4j.Diagnostic
@@ -34,12 +33,13 @@ class EntityArgumentAnalyzer : CommandArgumentAnalyzerService {
             val selectorReader = EntitySelectorParser(reader, true)
             (selectorReader as AnalyzingResultDataContainer).`command_crafter$setAnalyzingResult`(result)
             (selectorReader as AllowMalformedContainer).`command_crafter$setAllowMalformed`(true)
-            DataObjectDecoding.SELECTOR_NBT_DECODER.runWithValueSwap(
+            ScopedValue.where(
+                DataObjectDecoding.SELECTOR_NBT_DECODER,
                 dataObjectDecoding.getConditionDecoderForEntities(
                     if(allowPlayers) allowedEntities
                     else allowedEntities.filter { it !is Player }
                 )
-            ) {
+            ).run {
                 try {
                     selectorReader.parse()
                 } catch(_: CommandSyntaxException) { }

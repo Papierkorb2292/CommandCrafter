@@ -53,7 +53,6 @@ import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.St
 import net.papierkorb2292.command_crafter.editor.processing.symbols.ImmutableSymbolAccess
 import net.papierkorb2292.command_crafter.helper.IntList.Companion.intListOf
 import net.papierkorb2292.command_crafter.helper.lootRegistries
-import net.papierkorb2292.command_crafter.helper.runWithValue
 import net.papierkorb2292.command_crafter.mixin.editor.CommandBoxAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.ServerFunctionLibraryAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.ServerFunctionManagerAccessor
@@ -742,7 +741,7 @@ object TestCommandCrafter {
         val reader = buildCommandReader(context, processedLines)
         reader.resourceCreator.macroTargetCursors += markedLocations[0].absoluteCursor
         val builder = StringRangePath.Builder(reader.resourceCreator)
-        NbtPathArgumentAnalyzer.currentPathBuilder.runWithValue(builder) {
+        ScopedValue.where(NbtPathArgumentAnalyzer.currentPathBuilder, builder).call<_, Nothing> {
             parser.parse(reader)
         }
         val path = builder.buildStandalone(processedLines[0])

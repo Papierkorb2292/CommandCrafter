@@ -10,6 +10,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrFalse;
 
 @Mixin(SuggestionBox.class)
 public class SuggestionBoxMixin {
@@ -22,8 +23,8 @@ public class SuggestionBoxMixin {
             )
     )
     private static <S> boolean command_crafter$catchCanUseErrorWhenBuildingClientsideTree(CommandNode<S> instance, S source, Operation<Boolean> op) {
-        var isBuildingClientsideTree = getOrNull(UtilKt.getIS_BUILDING_CLIENTSIDE_COMMAND_TREE());
-        if(isBuildingClientsideTree == null || !isBuildingClientsideTree)
+        var isBuildingClientsideTree = getOrFalse(UtilKt.getIS_BUILDING_CLIENTSIDE_COMMAND_TREE());
+        if(!isBuildingClientsideTree)
             return op.call(instance, source);
         try {
             return op.call(instance, source);

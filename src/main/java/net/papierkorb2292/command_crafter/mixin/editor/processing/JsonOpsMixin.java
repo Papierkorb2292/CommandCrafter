@@ -8,6 +8,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
+import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrFalse;
 
 @Mixin(JsonOps.class)
 public class JsonOpsMixin {
@@ -23,8 +24,8 @@ public class JsonOpsMixin {
             )
     )
     private static boolean command_crafter$allowJsonNullForStringRangeTree(Object element, Operation<Boolean> op) {
-        final var isAnalyzingDecoder = getOrNull(TreeOperations.Companion.getIS_ANALYZING_DECODER());
-        if(isAnalyzingDecoder != null && isAnalyzingDecoder)
+        final var isAnalyzingDecoder = getOrFalse(TreeOperations.Companion.getIS_ANALYZING_DECODER());
+        if(isAnalyzingDecoder)
             return false;
         return op.call(element);
     }
