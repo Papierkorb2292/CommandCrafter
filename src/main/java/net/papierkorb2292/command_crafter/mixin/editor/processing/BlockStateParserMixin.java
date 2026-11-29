@@ -113,7 +113,8 @@ public class BlockStateParserMixin implements AnalyzingResultCreator {
                     PackContentFileType.Companion.getOrCreateTypeForRegistryTag(Registries.BLOCK),
                     new StringRange(startCursor, reader.getCursor()),
                     command_crafter$analyzingResult,
-                    (DirectiveStringReader<AnalyzingResourceCreator>) directiveStringReader
+                    (DirectiveStringReader<AnalyzingResourceCreator>) directiveStringReader,
+                    null
             );
         }
         return id;

@@ -41,7 +41,7 @@ class Symbol : ImmutableSymbol {
     override fun getHover(languageServer: MinecraftLanguageServer): CompletableFuture<Hover>? =
         declarations.workspaceLocations.firstNotNullOfOrNull { (_, workspaceLocations) ->
             workspaceLocations.firstNotNullOfOrNull { workspaceLocation ->
-                val documentation = workspaceLocation.extraInfo?.documentation ?: return@firstNotNullOfOrNull null
+                val documentation = workspaceLocation.extraInfo.documentation ?: return@firstNotNullOfOrNull null
                 languageServer.hoverDocumentation(documentation, workspaceLocation.range)
             }
         }

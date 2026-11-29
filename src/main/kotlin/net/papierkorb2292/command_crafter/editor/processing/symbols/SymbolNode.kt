@@ -1,6 +1,7 @@
 package net.papierkorb2292.command_crafter.editor.processing.symbols
 
 import com.mojang.brigadier.Message
+import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
 import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCreator
 import net.papierkorb2292.command_crafter.editor.processing.helper.ActualSyntaxNode
 import net.papierkorb2292.command_crafter.editor.processing.helper.offsetBy
@@ -52,5 +53,8 @@ data class SymbolNode<TKey, TKindInfo>(
         }
     }
 
-    data class ErrorInfo(val severity: DiagnosticSeverity, val message: Message)
+    data class ErrorInfo(val severity: DiagnosticSeverity, val message: Message) {
+        constructor(severity: DiagnosticSeverity, exception: DynamicCommandExceptionType, arg: Any):
+                this(severity, Message { exception.create(arg).message })
+    }
 }

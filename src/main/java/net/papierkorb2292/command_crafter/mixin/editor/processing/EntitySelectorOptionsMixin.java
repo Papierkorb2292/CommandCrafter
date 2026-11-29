@@ -375,7 +375,8 @@ public class EntitySelectorOptionsMixin {
                                 PackContentFileType.Companion.getOrCreateTypeForRegistryTag(Registries.ENTITY_TYPE),
                                 new StringRange(startCursor, reader.getCursor()),
                                 analyzingResult,
-                                (DirectiveStringReader<AnalyzingResourceCreator>) reader
+                                (DirectiveStringReader<AnalyzingResourceCreator>) reader,
+                                null
                         );
                     } else {
                         if(tagId.equals(Identifier.withDefaultNamespace("player")))

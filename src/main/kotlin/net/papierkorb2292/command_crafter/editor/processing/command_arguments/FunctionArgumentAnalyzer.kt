@@ -9,16 +9,20 @@ import net.minecraft.commands.arguments.item.FunctionArgument
 import net.minecraft.commands.suggestions.SuggestionContext
 import net.minecraft.resources.Identifier
 import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCreator
+import net.papierkorb2292.command_crafter.editor.processing.IdArgumentTypeAnalyzer.addExtensionToId
 import net.papierkorb2292.command_crafter.editor.processing.IdArgumentTypeAnalyzer.analyzeForId
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType.Companion.FUNCTIONS_FILE_TYPE
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType.Companion.FUNCTION_TAGS_FILE_TYPE
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.helper.getArgumentOrNull
+import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolNode
+import net.papierkorb2292.command_crafter.mixin.editor.processing.FunctionArgumentAccessor
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.helper.AnalyzedFunctionArgument
 import net.papierkorb2292.command_crafter.parser.helper.NodeAnalyzingExecutor
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage.Companion.isReaderInlineResources
+import org.eclipse.lsp4j.DiagnosticSeverity
 
 class FunctionArgumentAnalyzer : CommandArgumentAnalyzerService {
     override val argumentTypes
@@ -44,7 +48,12 @@ class FunctionArgumentAnalyzer : CommandArgumentAnalyzerService {
             // Use `read` because there might be trailing data that isn't supposed to throw an error
             val id = Identifier.read(StringReader(if(isTag) stringArgument.substring(1) else stringArgument))
             val fileType = if(isTag) FUNCTION_TAGS_FILE_TYPE else FUNCTIONS_FILE_TYPE
-            analyzeForId(id, fileType, range, result, reader)
+            val errorInfo = SymbolNode.ErrorInfo(
+                DiagnosticSeverity.Warning,
+                if(isTag) FunctionArgumentAccessor.getERROR_UNKNOWN_TAG() else FunctionArgumentAccessor.getERROR_UNKNOWN_FUNCTION(),
+                id,
+            )
+            analyzeForId(addExtensionToId(id, fileType), fileType, range, result, reader, errorInfo)
         } catch(_: IdentifierException) { }
         if(isReaderInlineResources(reader)) {
             val readerCopy: DirectiveStringReader<AnalyzingResourceCreator> = reader.copy()

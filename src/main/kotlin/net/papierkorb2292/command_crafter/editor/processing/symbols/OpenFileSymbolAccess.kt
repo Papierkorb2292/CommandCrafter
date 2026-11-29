@@ -48,8 +48,11 @@ class OpenFileSymbolAccess(
         private val filePath: String,
         private val delegate: SymbolDeclarationFilter?,
     ) : SymbolDeclarationFilter {
-        override fun canUse(uri: String, location: SymbolLocationMap.SymbolLocation<SymbolDocInfo?>): Boolean {
-            return filePath != uri && (delegate == null || delegate.canUse(uri, location))
+        override fun canUse(uri: String, location: SymbolLocationMap.SymbolLocation<SymbolDocInfo>): Boolean {
+            // Always allow declarations through the existence of a file, which is required for recursive references, since the file's local symbols won't
+            // include the symbol that is declared through the file's existence. It is only declared in the environment symbols but the uri matches
+            return location.extraInfo.isDeclaredThroughExistenceOfFile
+                    || filePath != uri && (delegate == null || delegate.canUse(uri, location))
         }
     }
 }

@@ -3,6 +3,8 @@ package net.papierkorb2292.command_crafter.editor.processing
 import com.mojang.brigadier.StringReader
 import com.mojang.brigadier.context.StringRange
 import net.minecraft.resources.Identifier
+import net.papierkorb2292.command_crafter.editor.MinecraftLanguageServer
+import net.papierkorb2292.command_crafter.editor.debugger.helper.withExtension
 import net.papierkorb2292.command_crafter.editor.processing.TokenType.Companion.PARAMETER
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.helper.PackratParserAdditionalArgs
@@ -13,7 +15,15 @@ import net.papierkorb2292.command_crafter.helper.getOrNull
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 
 object IdArgumentTypeAnalyzer {
-    fun analyzeForId(id: Identifier, packContentFileType: PackContentFileType, range: StringRange, result: AnalyzingResult, reader: DirectiveStringReader<AnalyzingResourceCreator>) {
+    // Note that `id` needs to include the file extension
+    fun analyzeForId(
+        id: Identifier,
+        packContentFileType: PackContentFileType,
+        range: StringRange,
+        result: AnalyzingResult,
+        reader: DirectiveStringReader<AnalyzingResourceCreator>,
+        errorInfo: SymbolNode.ErrorInfo? = null,
+    ) {
         result.semanticTokens.addMultiline(range, PARAMETER, 0)
         val fileRange = result.toFileRange(range)
         //TODO: Pass symbol kind as argument
@@ -22,10 +32,14 @@ object IdArgumentTypeAnalyzer {
             id,
             SymbolKind.Reference,
             SymbolLocationMap.SymbolLocation(fileRange, null, null),
-            null
+            errorInfo,
         )
         result.addSymbol(symbolNode)
         result.addMappedActualSyntaxNode(range, symbolNode.getActualSyntaxNode(reader.resourceCreator))
+    }
+
+    fun addExtensionToId(id: Identifier, packContentFileType: PackContentFileType): Identifier {
+        return id.withExtension('.' + MinecraftLanguageServer.fileSymbolInfos[packContentFileType]!!.fileExtension)
     }
 
     fun analyzePackrat(id: Identifier, start: Int, reader: StringReader, fileType: PackContentFileType?) {

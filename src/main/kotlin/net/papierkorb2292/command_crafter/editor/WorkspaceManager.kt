@@ -6,6 +6,7 @@ import net.papierkorb2292.command_crafter.editor.files.FileStat
 import net.papierkorb2292.command_crafter.editor.files.FileType
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolAnalyzeMode
+import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolDocInfo
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolLocationMap
 import net.papierkorb2292.command_crafter.editor.processing.symbols.WorkspacePackInfo
 import net.papierkorb2292.command_crafter.helper.DaemonThreadFactory
@@ -159,7 +160,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             locations[uri] = mutableListOf(SymbolLocationMap.SymbolLocation(
                 org.eclipse.lsp4j.Range(position, position),
                 null,
-                null
+                SymbolDocInfo(true)
             ))
         }
 

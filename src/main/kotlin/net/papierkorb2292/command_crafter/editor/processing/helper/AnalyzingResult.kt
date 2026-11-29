@@ -32,7 +32,7 @@ class AnalyzingResult(
     private val buildingPotentialSyntaxNodes: MutableMap<String, MutableList<RangedSyntaxNode<PotentialSyntaxNode>>>,
 ) : ActualSyntaxNode, PotentialSyntaxNode, SymbolLocationVisitable {
 
-    constructor(reader: FileMappingInfo, filePosition: Position, docInfo: SymbolDocInfo = SymbolDocInfo()) : this(
+    constructor(reader: FileMappingInfo, filePosition: Position, docInfo: SymbolDocInfo = SymbolDocInfo(true)) : this(
         reader,
         SemanticTokensBuilder(reader),
         mutableListOf(),
