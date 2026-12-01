@@ -80,7 +80,10 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         }
 
         if(changeType == FileChangeType.Deleted) {
-            stopTrackingWorkspaceFile(uri)
+            if(uri in workspaceFiles)
+                stopTrackingWorkspaceFile(uri, true)
+            else // When deleting a folder, vscode doesn't send delete events for all files in the folder, so find all files in the folder
+                stopTrackingWorkspaceFolder(uri)
         } else if(changeType == FileChangeType.Created && createdStats!!.type.hasFlag(FileType.FILE)) {
             startTrackingWorkspaceFile(uri, parsedUri)
         }
@@ -191,7 +194,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     }
 
     // Should only be called from the processing executor
-    private fun stopTrackingWorkspaceFile(uri: String, removeEntry: Boolean = true) {
+    private fun stopTrackingWorkspaceFile(uri: String, removeEntry: Boolean) {
         trackingThreadFactory.assertCurrentThread()
         val file = if(removeEntry) workspaceFiles.remove(uri) else workspaceFiles[uri]
         val typedId = file?.typedId
@@ -199,6 +202,26 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
                 registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(uri)
                 registry.tryRemoveEmptySymbol(typedId.id)
+            }
+        }
+    }
+
+
+    // Should only be called from the processing executor
+    private fun stopTrackingWorkspaceFolder(uri: String) {
+        trackingThreadFactory.assertCurrentThread()
+        val iterator = workspaceFiles.iterator()
+        while(iterator.hasNext()) {
+            val (fileUri, file) = iterator.next()
+            if(fileUri.startsWith(uri)) {
+                val typedId = file.typedId
+                if(typedId != null) {
+                    languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
+                        registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(fileUri)
+                        registry.tryRemoveEmptySymbol(typedId.id)
+                    }
+                }
+                iterator.remove()
             }
         }
     }
