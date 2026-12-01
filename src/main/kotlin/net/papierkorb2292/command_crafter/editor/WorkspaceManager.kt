@@ -39,6 +39,8 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         return result
     }
 
+    fun getWorkspacePackInfos(): Collection<WorkspacePackInfo> = workspacePackInfos.values
+
     fun scanWorkspaceForPacks() {
         val fileAccess = languageServer.getFileAccess() ?: return
         fileAccess.findFiles("**/pack.mcmeta").thenAccept { packMetaFiles ->

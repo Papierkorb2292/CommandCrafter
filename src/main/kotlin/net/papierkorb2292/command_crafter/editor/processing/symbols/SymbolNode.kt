@@ -3,6 +3,7 @@ package net.papierkorb2292.command_crafter.editor.processing.symbols
 import com.mojang.brigadier.Message
 import com.mojang.brigadier.exceptions.DynamicCommandExceptionType
 import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCreator
+import net.papierkorb2292.command_crafter.editor.processing.DiagnosticDataAdapter
 import net.papierkorb2292.command_crafter.editor.processing.helper.ActualSyntaxNode
 import net.papierkorb2292.command_crafter.editor.processing.helper.offsetBy
 import org.eclipse.lsp4j.DiagnosticSeverity
@@ -36,8 +37,12 @@ data class SymbolNode<TKey, TKindInfo>(
     fun offsetSymbolLocationOutput(offset: Position): SymbolNode<TKey, TKindInfo> =
         mapSymbolLocation { offset.offsetBy(it) }
 
-    fun getSymbol(symbolAccess: ImmutableSymbolAccess): ImmutableSymbol? =
-        symbolAccess.getSymbolOrNull(type, symbolKey)
+    fun getSymbol(symbolAccess: ImmutableSymbolAccess, filter: SymbolDeclarationFilter? = null): ImmutableSymbol? =
+        symbolAccess.getSymbolOrNull(type, symbolKey, filter)
+
+    fun addMissingSymbolInfoToDiagnostic(diagnosticDataAdapter: DiagnosticDataAdapter) {
+        diagnosticDataAdapter.addMissingSymbolInfo(type, symbolKey)
+    }
 
     override fun visitSymbols(visitor: SymbolLocationVisitable.SymbolLocationVisitor) {
         visitor.acceptSymbolLocation(type, symbolKey, kind, locationInfo)

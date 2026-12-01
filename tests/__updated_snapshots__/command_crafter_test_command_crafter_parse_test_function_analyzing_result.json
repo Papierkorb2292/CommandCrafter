@@ -52,6 +52,7 @@
     "character" : 0
   },
   "docInfo" : {
+    "isDeclaredThroughExistenceOfFile" : true,
     "documentation" : " This is a doc comment\n"
   },
   "symbolNodes" : [ ],

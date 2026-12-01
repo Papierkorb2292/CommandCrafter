@@ -1,5 +1,6 @@
 package net.papierkorb2292.command_crafter.editor.processing.symbols
 
+import net.papierkorb2292.command_crafter.editor.processing.DiagnosticDataAdapter
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import org.eclipse.lsp4j.Diagnostic
 import java.util.stream.Stream
@@ -21,8 +22,8 @@ fun ImmutableSymbolAccess.markUnknownSymbols(
     for(symbolNode in analyzingResult.symbolNodes) {
         if(symbolNode.kind != SymbolKind.Reference)
             continue
-        if(symbolNode.getSymbol(this) != null) {
-            // Symbol exists
+        if(symbolNode.getSymbol(this, IsDeclaredSymbolFilter) != null) {
+            // Symbol exists and has declarations
             continue
         }
         if(symbolNode.errorInfo == null)
@@ -32,6 +33,8 @@ fun ImmutableSymbolAccess.markUnknownSymbols(
             val errorInfo = symbolNode.errorInfo
             message = errorInfo.message.string
             severity = errorInfo.severity
+
+            symbolNode.addMissingSymbolInfoToDiagnostic(DiagnosticDataAdapter(this))
         }
     }
     return diagnostics

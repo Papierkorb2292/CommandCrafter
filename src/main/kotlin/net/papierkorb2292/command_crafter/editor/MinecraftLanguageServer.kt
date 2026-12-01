@@ -17,6 +17,7 @@ import net.papierkorb2292.command_crafter.editor.files.FileStat
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
 import net.papierkorb2292.command_crafter.editor.processing.TokenModifier
 import net.papierkorb2292.command_crafter.editor.processing.TokenType
+import net.papierkorb2292.command_crafter.editor.processing.code_actions.*
 import net.papierkorb2292.command_crafter.editor.processing.helper.*
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.DataObjectDecoding
 import net.papierkorb2292.command_crafter.editor.processing.symbols.*
@@ -48,6 +49,14 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
         val fileSymbolInfos = mutableMapOf<PackContentFileType, SymbolFileInfo>(
             PackContentFileType.STRUCTURES_FILE_TYPE to SymbolFileInfo("nbt", SymbolAnalyzeMode.NoAnalyzer) // Not associated with any analyzer, since it's not a text file
         )
+        // Providers are ordered from highest to lowest priority.
+        val orderedCodeActionProviders = mutableListOf<CodeActionProvider<*>>(
+            CreateFileSymbolInSameDatapackWithExistingNamespace,
+            CreateFileSymbolInOtherDatapackWithExistingNamespace,
+            CreateFileSymbolAndNamespace,
+        )
+        val codeActionProviders
+            get() = orderedCodeActionProviders.associateBy { it.providerId }
 
         val emptyHoverDefault: CompletableFuture<Hover> = CompletableFuture.completedFuture(Hover(emptyList()))
         val emptyDefinitionDefault: CompletableFuture<Either<List<Location>, List<LocationLink>>> = CompletableFuture.completedFuture(Either.forLeft(emptyList()))
@@ -220,6 +229,9 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                 triggerCharacters = allCompletionTriggerCharacters
                 resolveProvider = true
             }
+            codeActionProvider = Either.forRight(CodeActionOptions().apply {
+                resolveProvider = true
+            })
             diagnosticProvider = DiagnosticRegistrationOptions().apply {
                 isWorkspaceDiagnostics = true
             }
@@ -385,6 +397,14 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
 
             override fun resolveCompletionItem(unresolved: CompletionItem): CompletableFuture<CompletionItem> {
                 return CompletableFuture.completedFuture(unresolved)
+            }
+
+            override fun codeAction(params: CodeActionParams): CompletableFuture<List<Either<Command, CodeAction>>> {
+                return CodeActionCollector(params, this@MinecraftLanguageServer).collect(orderedCodeActionProviders)
+            }
+
+            override fun resolveCodeAction(unresolved: CodeAction): CompletableFuture<CodeAction> {
+                return CodeActionCollector.resolveCodeAction(unresolved, codeActionProviders, this@MinecraftLanguageServer)
             }
 
             override fun semanticTokensFull(params: SemanticTokensParams?): CompletableFuture<SemanticTokens> {
