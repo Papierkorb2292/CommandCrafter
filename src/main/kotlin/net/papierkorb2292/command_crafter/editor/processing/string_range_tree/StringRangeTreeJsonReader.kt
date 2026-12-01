@@ -6,6 +6,7 @@ import com.google.gson.internal.Streams
 import com.google.gson.stream.JsonWriter
 import com.mojang.brigadier.context.StringRange
 import net.papierkorb2292.command_crafter.editor.MinecraftLanguageServer
+import net.papierkorb2292.command_crafter.editor.VSCodeCommandLibrary
 import net.papierkorb2292.command_crafter.editor.processing.StreamCompletionItemProvider
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecoderBehavior
 import net.papierkorb2292.command_crafter.editor.processing.helper.createCursorMapperForEscapedCharacters
@@ -16,7 +17,6 @@ import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import net.papierkorb2292.command_crafter.string_range_gson.JsonReader
 import net.papierkorb2292.command_crafter.string_range_gson.JsonToken
 import net.papierkorb2292.command_crafter.string_range_gson.Strictness
-import org.eclipse.lsp4j.Command
 import org.eclipse.lsp4j.CompletionItemKind
 import java.io.IOException
 import java.io.Reader
@@ -297,7 +297,7 @@ class StringRangeTreeJsonReader(private val jsonReaderProvider: () -> JsonReader
                             if(suggestion.element is JsonObject && suggestion.element.isEmpty || suggestion.element is JsonArray && suggestion.element.isEmpty) {
                                 // Must be done with a command instead of additionalTextEdit, because the latter would cause problems when the cursor is at the end of a line
                                 // (and additionalTextEdit isn't meant to be used for completions at the cursor position)
-                                completion.command = Command("Move cursor into node", "cursorLeft")
+                                completion.command = VSCodeCommandLibrary.moveCursorIntoNodeLeft
                             }
                             suggestion.completionModifier?.invoke(completion)
                         })

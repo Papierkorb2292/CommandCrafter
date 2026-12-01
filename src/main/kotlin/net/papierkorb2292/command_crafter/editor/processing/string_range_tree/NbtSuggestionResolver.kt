@@ -8,6 +8,7 @@ import net.minecraft.util.parsing.packrat.ErrorCollector
 import net.minecraft.util.parsing.packrat.commands.CommandParserState
 import net.minecraft.util.parsing.packrat.commands.Grammar
 import net.minecraft.util.parsing.packrat.commands.StringReaderParserState
+import net.papierkorb2292.command_crafter.editor.VSCodeCommandLibrary
 import net.papierkorb2292.command_crafter.editor.processing.StreamCompletionItemProvider
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecoderBehavior
 import net.papierkorb2292.command_crafter.editor.processing.helper.PackratParserAdditionalArgs
@@ -15,7 +16,6 @@ import net.papierkorb2292.command_crafter.editor.processing.helper.getSymbolByNa
 import net.papierkorb2292.command_crafter.helper.memoizeLast
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.FileMappingInfo
-import org.eclipse.lsp4j.Command
 import org.eclipse.lsp4j.CompletionItemKind
 import java.util.regex.Pattern
 
@@ -84,7 +84,7 @@ class NbtSuggestionResolver(private val stringReaderProvider: () -> StringReader
                         if(suggestion.element is CompoundTag && suggestion.element.isEmpty || suggestion.element is CollectionTag && suggestion.element.isEmpty) {
                             // Must be done with a command instead of additionalTextEdit, because the latter would cause problems when the cursor is at the end of a line
                             // (and additionalTextEdit isn't meant to be used for completions at the cursor position)
-                            completion.command = Command("Move cursor into node", "cursorLeft")
+                            completion.command = VSCodeCommandLibrary.moveCursorIntoNodeLeft
                         }
                         suggestion.completionModifier?.invoke(completion)
                     })

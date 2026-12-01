@@ -4,6 +4,7 @@ import com.mojang.serialization.Codec
 import com.mojang.serialization.MapCodec
 import net.minecraft.resources.Identifier
 import net.papierkorb2292.command_crafter.editor.MinecraftLanguageServer
+import net.papierkorb2292.command_crafter.editor.VSCodeCommandLibrary
 import net.papierkorb2292.command_crafter.editor.debugger.helper.removeExtension
 import net.papierkorb2292.command_crafter.editor.files.FileType
 import net.papierkorb2292.command_crafter.editor.processing.DiagnosticDataAdapter
@@ -170,7 +171,7 @@ private fun buildCodeAction(
 ): CodeAction {
     val targetUri = packInfo.baseUri.resolve(
         "${type.packType.folderName}/${id.namespace}/${type.contentTypePath}/${id.path}"
-    )
+    ).toString()
     val idWithoutExtension = id.removeExtension(".${MinecraftLanguageServer.fileSymbolInfos[type]!!.fileExtension}")
     return CodeAction("Create '$idWithoutExtension' in '${packInfo.packFolderName}'").apply {
         kind = CodeActionKind.QuickFix
@@ -179,9 +180,10 @@ private fun buildCodeAction(
             documentChanges = listOf(
                 Either.forRight<TextDocumentEdit, ResourceOperation>(
                     // Note that vscode automatically creates parent folders
-                    CreateFile(targetUri.toString())
+                    CreateFile(targetUri)
                 )
             )
         }
+        command = VSCodeCommandLibrary.openFile(targetUri)
     }
 }
