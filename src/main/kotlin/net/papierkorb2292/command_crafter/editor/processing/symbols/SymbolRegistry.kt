@@ -7,7 +7,7 @@ class SymbolRegistry<TKey> {
         symbols.getOrPut(key) { Symbol() }
     fun getSymbolOrNull(key: TKey, filter: SymbolDeclarationFilter? = null): Symbol? {
         val symbol = symbols[key] ?:  return null
-        return if(filter != null && symbol.matchesDeclarationFilter(filter)) symbol else null
+        return if(filter == null || symbol.matchesDeclarationFilter(filter)) symbol else null
     }
 
     fun tryRemoveEmptySymbol(key: TKey): Boolean {
