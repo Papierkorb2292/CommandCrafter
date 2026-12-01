@@ -132,8 +132,14 @@ class EditorURI private constructor(
     }
 
     fun getFileName(): String {
-        val lastSlashIndex = path.lastIndexOf('/')
-        return if(lastSlashIndex == -1) path else path.substring(lastSlashIndex + 1)
+        var endIndex = path.length
+        var lastSlashIndex = path.lastIndexOf('/')
+        if(lastSlashIndex == path.length - 1) {
+            // Path might point to a dictionary and end with a slash, so we need to skip trailing slashes
+            endIndex = path.length - 1
+            lastSlashIndex = path.lastIndexOf('/', path.length - 2)
+        }
+        return path.substring(lastSlashIndex + 1, endIndex)
     }
 
     fun copyWithPath(path: String) = EditorURI(scheme, authority, path, query, fragment)
