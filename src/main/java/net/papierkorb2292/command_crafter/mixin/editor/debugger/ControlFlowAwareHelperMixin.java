@@ -4,17 +4,15 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.brigadier.context.ContextChain;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import net.minecraft.commands.ExecutionCommandSource;
+import net.minecraft.commands.execution.ChainModifiers;
 import net.minecraft.commands.execution.CustomCommandExecutor;
 import net.minecraft.commands.execution.ExecutionControl;
-import net.minecraft.commands.execution.ChainModifiers;
-import net.minecraft.commands.ExecutionCommandSource;
 import net.minecraft.commands.execution.TraceCallbacks;
 import net.papierkorb2292.command_crafter.editor.debugger.server.PauseContext;
 import org.jetbrains.annotations.Nullable;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
 
@@ -38,7 +36,10 @@ public class ControlFlowAwareHelperMixin<T extends ExecutionCommandSource<T>> {
     )
     private void command_crafter$delayErrorWhenDebuggingUntilAfterPauseCheck(CustomCommandExecutor.WithErrorHandling<T> instance, CommandSyntaxException exception, T source, ChainModifiers flags, @Nullable TraceCallbacks tracer, Operation<Void> op, T abstractServerCommandSource, ContextChain<T> contextChain, ChainModifiers executionFlags, ExecutionControl<T> executionControl) {
         var pauseContext = getOrNull(PauseContext.Companion.getCurrentPauseContext());
-        if(pauseContext == null) return;
+        if(pauseContext == null) {
+            op.call(instance, exception, source, flags, tracer);
+            return;
+        }
 
         // This action will happen after any other actions that the command queued which might pause the debugger
         executionControl.queueNext((control, frame) -> {
