@@ -133,11 +133,13 @@ private fun getAvailableCreateSymbolActions(
     val handleableDiagnostics = collector.params.context.diagnostics.mapNotNull { diagnostic ->
         if(collector.hasHandledFlag(diagnostic, HandledCodeActionFlag.CreateMissingFileFlag))
             return@mapNotNull null
-
-        // TODO: Filter which file types can be created and allow specifying default file content (for tags, and maybe also other things?)
         val missingSymbol = DiagnosticDataAdapter(diagnostic).getMissingSymbolInfo()
             ?: return@mapNotNull null
         val type = missingSymbol.type as? PackContentFileType ?: return@mapNotNull null
+
+        if(MinecraftLanguageServer.fileSymbolInfos[type]?.codeActionCreationText == null)
+            return@mapNotNull null // This PackContentFileType doesn't support code action creation
+
         val id = missingSymbol.key as Identifier
         Triple(diagnostic, type, id)
     }
@@ -172,6 +174,7 @@ private fun buildCodeAction(
     val targetUri = packInfo.baseUri.resolve(
         "${type.packType.folderName}/${id.namespace}/${type.contentTypePath}/${id.path}"
     ).toString()
+    val (content, selectionRange) = MinecraftLanguageServer.fileSymbolInfos[type]!!.codeActionCreationText!!
     val idWithoutExtension = id.removeExtension(".${MinecraftLanguageServer.fileSymbolInfos[type]!!.fileExtension}")
     return CodeAction("Create '$idWithoutExtension' in '${packInfo.packFolderName}'").apply {
         kind = CodeActionKind.QuickFix
@@ -181,9 +184,16 @@ private fun buildCodeAction(
                 Either.forRight<TextDocumentEdit, ResourceOperation>(
                     // Note that vscode automatically creates parent folders
                     CreateFile(targetUri)
+                ),
+                Either.forLeft(
+                    TextDocumentEdit(
+                        VersionedTextDocumentIdentifier().apply { uri = targetUri },
+                        listOf(TextEdit(Range(Position(), Position()), content)) // TODO: Do we have to more explicitly check that the file doesn't already exist?
+                    )
                 )
             )
         }
-        command = VSCodeCommandLibrary.openFile(targetUri)
+        command = VSCodeCommandLibrary.openFile(targetUri, selectionRange)
+        isPreferred = true
     }
 }

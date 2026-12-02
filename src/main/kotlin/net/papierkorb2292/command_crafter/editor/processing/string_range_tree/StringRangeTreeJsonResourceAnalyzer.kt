@@ -25,6 +25,7 @@ import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage
 import net.papierkorb2292.command_crafter.string_range_gson.Strictness
 import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.Range
 import java.io.IOException
 import java.io.StringReader
 import kotlin.jvm.optionals.getOrNull
@@ -58,14 +59,18 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
     }
 
     override fun addSymbolTypes() {
-        MinecraftLanguageServer.fileSymbolInfos[packContentFileType] = sharedSymbolType
+        if(packContentFileType.packType == PackContentFileType.PackType.DATA && packContentFileType.contentTypePath.startsWith("tags/"))
+            MinecraftLanguageServer.fileSymbolInfos[packContentFileType] = sharedTagSymbolType
+        else
+            MinecraftLanguageServer.fileSymbolInfos[packContentFileType] = sharedSymbolType
     }
 
     companion object {
         const val JSON_ANALYZER_CONFIG_PATH_PREFIX = ".json"
         val CURRENT_TAG_ANALYZING_REGISTRY = ScopedValue.newInstance<HolderLookup.RegistryLookup<*>>()
 
-        private val sharedSymbolType = SymbolFileInfo("json", SymbolAnalyzeMode.Analyzer)
+        private val sharedSymbolType = SymbolFileInfo("json", SymbolAnalyzeMode.Analyzer, "" to Range(Position(), Position()))
+        private val sharedTagSymbolType = SymbolFileInfo("json", SymbolAnalyzeMode.Analyzer, buildDefaultTagString())
 
         fun addJsonAnalyzers(resourceTypes: Map<PackContentFileType, Codec<*>>) {
             FileTypeDispatchingAnalyzer.analyzers += resourceTypes.mapValues { entry ->
@@ -131,5 +136,16 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
         fun codecFromMetaSection(section: MetadataSectionType<*>, optional: Boolean): RecordCodecBuilder<Unit, *> =
             if(optional) section.codec.optionalFieldOf(section.name).forNeverGetter()
             else section.codec.fieldOf(section.name).forNeverGetter()
+
+        private fun buildDefaultTagString(): Pair<String, Range> {
+            // TODO: Let user configure indent type
+            val string = """
+            {
+                "values": []
+            }
+            """.trimIndent()
+            val position = AnalyzingResult.getPositionFromCursor(string.indexOf(']'), FileMappingInfo(string.lines()))
+            return string to Range(position, position)
+        }
     }
 }

@@ -15,6 +15,7 @@ import net.papierkorb2292.command_crafter.parser.Language
 import net.papierkorb2292.command_crafter.parser.LanguageManager
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage
 import org.eclipse.lsp4j.Position
+import org.eclipse.lsp4j.Range
 
 class McFunctionAnalyzer(
     private val resultWrapper: ((MinecraftLanguageServer, AnalyzingResult) -> AnalyzingResult)? = null
@@ -75,6 +76,6 @@ class McFunctionAnalyzer(
     }
 
     override fun addSymbolTypes() {
-        MinecraftLanguageServer.fileSymbolInfos[PackContentFileType.FUNCTIONS_FILE_TYPE] = SymbolFileInfo("mcfunction", SymbolAnalyzeMode.AnalyzerWithDocumentation)
+        MinecraftLanguageServer.fileSymbolInfos[PackContentFileType.FUNCTIONS_FILE_TYPE] = SymbolFileInfo("mcfunction", SymbolAnalyzeMode.AnalyzerWithDocumentation, "" to Range(Position(), Position()))
     }
 }
