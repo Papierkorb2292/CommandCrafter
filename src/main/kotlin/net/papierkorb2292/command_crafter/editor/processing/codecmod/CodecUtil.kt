@@ -169,7 +169,7 @@ fun <T: Any, K: Any> Decoder<T>.encodedFieldOf(key: K, keyDecoder: Decoder<K>) =
             map.entries().filter {
                 keyDecoder.decode(ops, it.first).result().getOrNull()?.first == key
             }.findFirst()
-                .map { this@encodedFieldOf.decode(ops, it.second) }
+                .map { this@encodedFieldOf.decode(ops, it.second ?: ops.empty()) }
                 .getOrNull()
                 ?: DataResult.error { "No encoded key $key in $input" }
         }

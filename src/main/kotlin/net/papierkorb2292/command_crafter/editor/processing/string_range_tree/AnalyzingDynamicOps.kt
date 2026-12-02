@@ -5,6 +5,7 @@ import com.mojang.brigadier.context.StringRange
 import com.mojang.serialization.DataResult
 import com.mojang.serialization.DynamicOps
 import com.mojang.serialization.MapLike
+import net.papierkorb2292.command_crafter.Util
 import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCreator
 import net.papierkorb2292.command_crafter.editor.processing.BranchBehaviorProvider
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecoderBehavior
@@ -118,14 +119,14 @@ class AnalyzingDynamicOps<TNode: Any> private constructor(
         return delegate.getStream(input).map { stream ->
             val placeholder = delegate.emptyList()
             var isEmpty = true
-            Streams.concat(stream, Stream.of(placeholder)).flatMap {
-                if(it !== placeholder) {
+            Streams.concat(stream, Stream.of(placeholder)).flatMap { value: TNode? ->
+                if(value !== placeholder) {
                     isEmpty = false
-                    return@flatMap Stream.of(it)
+                    return@flatMap Stream.of(Util.nullIsFine<TNode>(value))
                 }
-                if(!isEmpty || !insertContainerPlaceholder(input, it))
+                if(!isEmpty || !insertContainerPlaceholder(input, value))
                     return@flatMap Stream.empty()
-                Stream.of(it)
+                Stream.of(value)
             }
         }
     }
@@ -185,8 +186,8 @@ class AnalyzingDynamicOps<TNode: Any> private constructor(
         return delegate.getList(input).map { list ->
             Consumer { entryConsumer ->
                 var isEmpty = true
-                list.accept {
-                    entryConsumer.accept(it)
+                list.accept { entry : TNode? ->
+                    entryConsumer.accept(Util.nullIsFine<TNode>(entry))
                     isEmpty = false
                 }
                 if(isEmpty) {
@@ -242,8 +243,8 @@ class AnalyzingDynamicOps<TNode: Any> private constructor(
         delegate.getMapEntries(input).map { consumer ->
             Consumer { biConsumer ->
                 var isEmpty = true
-                consumer.accept { key, value ->
-                    biConsumer.accept(key, value)
+                consumer.accept { key, value: TNode? ->
+                    biConsumer.accept(key, Util.nullIsFine<TNode>(value))
                     isEmpty = false
                 }
                 if(isEmpty && input !in placeholderChildrenMap.values)
