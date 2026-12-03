@@ -48,6 +48,13 @@ object CreateFileSymbolInSamePackWithExistingNamespace : CodeActionProvider<Unit
                 null
         }
     }
+
+    override fun resolveCodeAction(
+        codeAction: CodeAction,
+        languageServer: MinecraftLanguageServer
+    ): CompletableFuture<CodeAction> {
+        return removeTextEditIfFileExists(codeAction, languageServer)
+    }
 }
 
 /**
@@ -90,6 +97,13 @@ object CreateFileSymbolInOtherPackWithExistingNamespace : CodeActionProvider<Uni
         return CompletableFuture.allOf(*targetFutures.toTypedArray()).thenApply {
             targetFutures.firstNotNullOfOrNull { it.join() }
         }
+    }
+
+    override fun resolveCodeAction(
+        codeAction: CodeAction,
+        languageServer: MinecraftLanguageServer
+    ): CompletableFuture<CodeAction> {
+        return removeTextEditIfFileExists(codeAction, languageServer)
     }
 }
 
@@ -139,6 +153,13 @@ object CreateFileSymbolAndNamespace : CodeActionProvider<Unit> {
                 return@thenApply null
             buildCodeAction(packInfo, type, id, diagnostic)
         }
+    }
+
+    override fun resolveCodeAction(
+        codeAction: CodeAction,
+        languageServer: MinecraftLanguageServer
+    ): CompletableFuture<CodeAction> {
+        return removeTextEditIfFileExists(codeAction, languageServer)
     }
 }
 
@@ -210,12 +231,31 @@ private fun buildCodeAction(
                 Either.forLeft(
                     TextDocumentEdit(
                         VersionedTextDocumentIdentifier().apply { uri = targetUri },
-                        listOf(TextEdit(Range(Position(), Position()), content)) // TODO: Do we have to more explicitly check that the file doesn't already exist?
+                        listOf(TextEdit(Range(Position(), Position()), content))
                     )
                 )
             )
         }
         command = VSCodeCommandLibrary.openFile(targetUri, selectionRange)
         isPreferred = true
+    }
+}
+
+private fun removeTextEditIfFileExists(action: CodeAction, languageServer: MinecraftLanguageServer): CompletableFuture<CodeAction> {
+    // Sanity check that the file still doesn't exist (or maybe it was created since code actions were requested). In that case it should not be edited.
+    val uri = action.edit?.documentChanges?.firstNotNullOfOrNull { change ->
+        if(change.isLeft)
+            change.left.textDocument.uri
+        else
+            null
+    } ?: return CompletableFuture.completedFuture(action)
+
+    return languageServer.getFileAccess()!!.statFile(uri).thenApply { stat ->
+        if(stat != null && stat.type.hasFlag(FileType.FILE)) {
+            action.edit?.documentChanges = action.edit?.documentChanges?.filterNot { change ->
+                change.isLeft && change.left.textDocument.uri == uri
+            }
+        }
+        action
     }
 }
