@@ -17,11 +17,11 @@ import java.util.concurrent.CompletableFuture
 private val unitCodec: Codec<Unit> = MapCodec.unitCodec(Unit)
 
 /**
- * Provides code actions that try to create the missing file in the same datapack, if the datapack already contains the namespace
+ * Provides code actions that try to create the missing file in the same pack, if the pack already contains the namespace
  */
-object CreateFileSymbolInSameDatapackWithExistingNamespace : CodeActionProvider<Unit> {
+object CreateFileSymbolInSamePackWithExistingNamespace : CodeActionProvider<Unit> {
     override val providerId: Identifier =
-        Identifier.fromNamespaceAndPath("command_crafter", "create_symbol_in_same_datapack_with_existing_namespace")
+        Identifier.fromNamespaceAndPath("command_crafter", "create_symbol_in_same_pack_with_existing_namespace")
     override val extraDataCodec: Codec<Unit>
         get() = unitCodec
 
@@ -37,6 +37,9 @@ object CreateFileSymbolInSameDatapackWithExistingNamespace : CodeActionProvider<
         type: PackContentFileType,
         id: Identifier,
     ): CompletableFuture<CodeAction?> {
+        if(packInfo.packType != null && packInfo.packType != type.packType)
+            // Only pick the pack if it has the correct pack type, or (just in case) a pack type that couldn't be determined
+            return CompletableFuture.completedFuture(null)
         val namespaceUri = packInfo.baseUri.resolve("${type.packType.folderName}/${id.namespace}")
         return languageServer.getFileAccess()!!.statFile(namespaceUri.toString()).thenApply { namespaceStat ->
             if(namespaceStat != null && namespaceStat.type.hasFlag(FileType.DIRECTORY))
@@ -48,12 +51,12 @@ object CreateFileSymbolInSameDatapackWithExistingNamespace : CodeActionProvider<
 }
 
 /**
- * If the namespace wasn't found in the same datapack, this provides code actions that try to create the missing file
- * in another datapack that has the namespace
+ * If the namespace wasn't found in the same pack, this provides code actions that try to create the missing file
+ * in another pack that has the namespace
  */
-object CreateFileSymbolInOtherDatapackWithExistingNamespace : CodeActionProvider<Unit> {
+object CreateFileSymbolInOtherPackWithExistingNamespace : CodeActionProvider<Unit> {
     override val providerId: Identifier =
-        Identifier.fromNamespaceAndPath("command_crafter", "create_symbol_in_other_datapack_with_existing_namespace")
+        Identifier.fromNamespaceAndPath("command_crafter", "create_symbol_in_other_pack_with_existing_namespace")
     override val extraDataCodec: Codec<Unit>
         get() = unitCodec
 
@@ -72,10 +75,12 @@ object CreateFileSymbolInOtherDatapackWithExistingNamespace : CodeActionProvider
         val targetFutures = languageServer.workspaceManager.getWorkspacePackInfos().mapNotNull { otherPackInfo ->
             if(otherPackInfo.toString() == packInfo.baseUri.toString())
                 return@mapNotNull null
+            if(otherPackInfo.packType != null && otherPackInfo.packType != type.packType)
+                return@mapNotNull null
 
             val namespaceUri = otherPackInfo.baseUri.resolve("${type.packType.folderName}/${id.namespace}")
             languageServer.getFileAccess()!!.statFile(namespaceUri.toString()).thenApply { namespaceStat ->
-                if(namespaceStat == null || !namespaceStat.type.hasFlag(FileType.DIRECTORY))
+                if(namespaceStat == null)
                     return@thenApply null
                 buildCodeAction(otherPackInfo, type, id, diagnostic)
             }
@@ -89,8 +94,8 @@ object CreateFileSymbolInOtherDatapackWithExistingNamespace : CodeActionProvider
 }
 
 /**
- * If the namespace wasn't found in any datapack, this provides code actions that try to create the missing file
- * in the same datapack and also create the namespace folder
+ * If the namespace wasn't found in any pack, this provides code actions that try to create the missing file
+ * in the same pack and also create the namespace folder
  */
 object CreateFileSymbolAndNamespace : CodeActionProvider<Unit> {
     override val providerId: Identifier =
@@ -110,6 +115,24 @@ object CreateFileSymbolAndNamespace : CodeActionProvider<Unit> {
         type: PackContentFileType,
         id: Identifier,
     ): CompletableFuture<CodeAction?> {
+        if(packInfo.packType != null && packInfo.packType != type.packType) {
+            // Can't use the pack that the file is in because it has the wrong pack type. Search for another pack that has the correct pack type
+            val targetFutures = languageServer.workspaceManager.getWorkspacePackInfos().mapNotNull { otherPackInfo ->
+                if(otherPackInfo.packType != null && otherPackInfo.packType != type.packType)
+                    return@mapNotNull null
+                val namespaceUri = otherPackInfo.baseUri.resolve("${type.packType.folderName}/${id.namespace}")
+                languageServer.getFileAccess()!!.statFile(namespaceUri.toString()).thenApply { namespaceStat ->
+                    if(namespaceStat == null)
+                        return@thenApply null
+                    buildCodeAction(otherPackInfo, type, id, diagnostic)
+                }
+            }
+            if(targetFutures.isEmpty())
+                return CompletableFuture.completedFuture(null)
+            return CompletableFuture.allOf(*targetFutures.toTypedArray()).thenApply {
+                targetFutures.firstNotNullOfOrNull { it.join() }
+            }
+        }
         val namespaceUri = packInfo.baseUri.resolve("${type.packType.folderName}/${id.namespace}")
         return languageServer.getFileAccess()!!.statFile(namespaceUri.toString()).thenApply { namespaceStat ->
             if(namespaceStat != null)
@@ -117,7 +140,6 @@ object CreateFileSymbolAndNamespace : CodeActionProvider<Unit> {
             buildCodeAction(packInfo, type, id, diagnostic)
         }
     }
-
 }
 
 private fun getAvailableCreateSymbolActions(

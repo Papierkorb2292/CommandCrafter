@@ -51,8 +51,8 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
         )
         // Providers are ordered from highest to lowest priority.
         val orderedCodeActionProviders = mutableListOf<CodeActionProvider<*>>(
-            CreateFileSymbolInSameDatapackWithExistingNamespace,
-            CreateFileSymbolInOtherDatapackWithExistingNamespace,
+            CreateFileSymbolInSamePackWithExistingNamespace,
+            CreateFileSymbolInOtherPackWithExistingNamespace,
             CreateFileSymbolAndNamespace,
         )
         val codeActionProviders
