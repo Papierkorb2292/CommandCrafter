@@ -33,6 +33,7 @@ import net.minecraft.nbt.TagParser
 import net.minecraft.network.chat.Component
 import net.minecraft.resources.Identifier
 import net.minecraft.server.permissions.LevelBasedPermissionSet
+import net.minecraft.tags.TagFile
 import net.minecraft.util.context.ContextMap
 import net.minecraft.world.flag.FeatureFlags
 import net.minecraft.world.level.storage.loot.LootContext
@@ -48,10 +49,14 @@ import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResu
 import net.papierkorb2292.command_crafter.editor.processing.helper.PotentialSyntaxNode
 import net.papierkorb2292.command_crafter.editor.processing.helper.clampCompletionToCursor
 import net.papierkorb2292.command_crafter.editor.processing.helper.differenceTo
+import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.DataObjectDecoding
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringRangePath
+import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringRangeTreeJsonReader
+import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.TreeOperations
 import net.papierkorb2292.command_crafter.helper.IntList.Companion.intListOf
 import net.papierkorb2292.command_crafter.helper.lootRegistries
 import net.papierkorb2292.command_crafter.helper.runWithValue
+import net.papierkorb2292.command_crafter.helper.runWithValueSwap
 import net.papierkorb2292.command_crafter.mixin.editor.CommandBoxAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.ServerFunctionLibraryAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.ServerFunctionManagerAccessor
@@ -59,6 +64,7 @@ import net.papierkorb2292.command_crafter.parser.*
 import net.papierkorb2292.command_crafter.parser.helper.*
 import net.papierkorb2292.command_crafter.parser.languages.MacroAnalyzingCrawlerRunner
 import net.papierkorb2292.command_crafter.parser.languages.VanillaLanguage
+import net.papierkorb2292.command_crafter.string_range_gson.Strictness
 import net.papierkorb2292.command_crafter.test.TestSnapshotHelper.assertEqualsSnapshot
 import org.eclipse.lsp4j.*
 import org.eclipse.lsp4j.jsonrpc.messages.Either
@@ -68,6 +74,7 @@ import java.nio.file.Path
 import java.util.*
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.Executors
+import java.io.StringReader as JavaStringReader
 
 object TestCommandCrafter {
     val projectDirectory = Path.of("").toAbsolutePath().parent.parent // Current directory is CommandCrafter/build/gametest/
@@ -616,6 +623,25 @@ object TestCommandCrafter {
             )
         }
 
+        context.succeed()
+    }
+
+    @GameTest
+    fun testTagFileSuggestions(context: GameTestHelper) {
+        val content = "{}"
+        val reader = buildCommandReader(context, listOf(content))
+        val analyzingResult = AnalyzingResult(reader.resourceCreator.file, Position())
+        val jsonTree = StringRangeTreeJsonReader(JavaStringReader(content)).read(Strictness.LENIENT, true)
+
+        DataObjectDecoding.BUILTIN_REGISTRY_OVERRIDE.runWithValueSwap(context.level.server.lootRegistries) {
+            VanillaLanguage.IS_ANALYZING_COMMANDS.runWithValueSwap(true) {
+                TreeOperations.forJson(jsonTree, reader, content).analyzeFull(analyzingResult, TagFile.CODEC)
+            }
+        }
+        val suggestions = evaluateOnFileProcessingThreadNullable { analyzingResult.getCompletions(1, dummyCompletionContext) }
+            .get()?.map { it.label }.orEmpty()
+        context.assertTrue(suggestions.contains("values"), "Missing 'values' suggestion in empty tag object")
+        context.assertTrue(suggestions.contains("replace"), "Missing 'replace' suggestion in empty tag object")
         context.succeed()
     }
 

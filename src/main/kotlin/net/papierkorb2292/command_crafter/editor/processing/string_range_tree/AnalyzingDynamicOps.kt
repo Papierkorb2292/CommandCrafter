@@ -171,6 +171,8 @@ class AnalyzingDynamicOps<TNode: Any> private constructor(
                 }
 
                 override fun entries(): Stream<com.mojang.datafixers.util.Pair<TNode, TNode>> {
+                    if(ExtraDecoderBehavior.MAP_LIKE_NODE_GETTER.isBound)
+                        ExtraDecoderBehavior.MAP_LIKE_NODE_GETTER.get().value = input
                     return addMapStreamPlaceholder(input, delegateMap.entries())
                 }
 
