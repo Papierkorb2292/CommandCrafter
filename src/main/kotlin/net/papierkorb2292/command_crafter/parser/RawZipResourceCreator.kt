@@ -63,7 +63,7 @@ class RawZipResourceCreator(
                         val namespace = entryPath.getName(0)
                         val path = namespace.relativize(entryPath)
                         processFile(
-                            Identifier.fromNamespaceAndPath(namespace.toString(), path.toString().replace('\\', '/')),
+                            Identifier.fromNamespaceAndPath(namespace.toString(), path.toString().replace(path.fileSystem.separator, "/")),
                             ioSupplier,
                             collector,
                             args,
@@ -90,7 +90,7 @@ class RawZipResourceCreator(
                         val namespace = entryPath.getName(0)
                         val path = namespace.relativize(entryPath)
                         processFile(
-                            Identifier.fromNamespaceAndPath(namespace.toString(), path.toString().replace('\\', '/')),
+                            Identifier.fromNamespaceAndPath(namespace.toString(), path.toString().replace(path.fileSystem.separator, "/")),
                             ioSupplier,
                             collector,
                             args,
@@ -132,7 +132,7 @@ class RawZipResourceCreator(
                     val input = content.get()
                     val reader = input.bufferedReader()
                     val path = Path.of(resourceId.path)
-                    val id = Identifier.fromNamespaceAndPath(resourceId.namespace, Path.of(processor.type).relativize(path).toString().replace('\\', '/'))
+                    val id = Identifier.fromNamespaceAndPath(resourceId.namespace, Path.of(processor.type).relativize(path).toString().replace(path.fileSystem.separator, "/"))
                     try {
                         val resourceCreator = RawZipResourceCreator(id, resourceCollector, parserProvider)
                         if (processor.shouldProcess(args)) {
