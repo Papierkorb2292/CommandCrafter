@@ -19,6 +19,7 @@ import net.papierkorb2292.command_crafter.helper.getOrNull
 import net.papierkorb2292.command_crafter.mixin.MinecraftServerAccessor
 import net.papierkorb2292.command_crafter.mixin.editor.debugger.MacroFunctionAccessor
 import net.papierkorb2292.command_crafter.mixin.editor.debugger.ReturnValueAdderAccessor
+import kotlin.jvm.optionals.getOrNull
 
 class FunctionTagDebugFrame(
     val pauseContext: PauseContext,
@@ -79,7 +80,8 @@ class FunctionTagDebugFrame(
                 val pauseContext = PauseContext.currentPauseContext.getOrNull() ?: return@EntryAction
                 val tagDebugFrame = pauseContext.peekDebugFrame() as? FunctionTagDebugFrame ?: return@EntryAction
                 accumulatedResultUpdater(tagDebugFrame)
-                val pauseIndex = pauseContext.server.functions.getTag(tagDebugFrame.tagId).size
+                val tag = pauseContext.server.functions.getTag(tagDebugFrame.tagId).getOrNull() ?: return@EntryAction
+                val pauseIndex = tag.size
                 tagDebugFrame.checkPause(pauseIndex)
             }
         }

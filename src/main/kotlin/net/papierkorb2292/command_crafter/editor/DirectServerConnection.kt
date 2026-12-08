@@ -59,7 +59,7 @@ class DirectServerConnection(val server: MinecraftServer) : MinecraftServerConne
                     val previouslyEnabledDatapacks = resourcePackManager.selectedIds
                     val allEnabledDatapacks = ReloadCommandAccessor.callDiscoverNewPacks(resourcePackManager, saveProperties, previouslyEnabledDatapacks)
 
-                    server.createCommandSourceStack()
+                    server.createCommandSourceStack()!!
                         .sendSuccess({ Component.translatable("commands.reload.success") }, true)
                     server.reloadResources(allEnabledDatapacks).whenComplete { _, _ ->
                         datapackReloadReconfigureFuture = completableFuture
@@ -118,7 +118,7 @@ class DirectServerConnection(val server: MinecraftServer) : MinecraftServerConne
         else null
     override val commandExecutor = object : CommandExecutor {
         override fun executeCommand(command: String) {
-            server.commands.performPrefixedCommand(server.createCommandSourceStack(), command)
+            server.commands.performPrefixedCommand(server.createCommandSourceStack()!!, command)
         }
     }
     override val debugService = object : ServerDebugConnectionService {
@@ -211,7 +211,7 @@ class DirectServerConnection(val server: MinecraftServer) : MinecraftServerConne
                     val wrapped = wrappedEditorDebugConnections[editorDebugConnection]
                         ?: return CompletableFuture.failedFuture(getConnectionNotInitialisedException())
                     return NodeEvaluator.getParsingEvaluationProvider(
-                        server.createCommandSourceStack()
+                        server.createCommandSourceStack()!!
                             .withPermission(server.functionCompilationPermissions)
                             .withSource(NodeEvaluator.getEvaluationCommandSourceForConnection(editorDebugConnection)),
                         server.getDebugManager().getVariableReferencer(wrapped),

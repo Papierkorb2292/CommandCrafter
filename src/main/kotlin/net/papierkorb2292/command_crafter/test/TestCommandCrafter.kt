@@ -1151,7 +1151,7 @@ object TestCommandCrafter {
             RawZipResourceCreator.ResourceCollector(),
             getParserProvider(context)
         )
-        val parseContext = ParseContext.of(context.level.server.createCommandSourceStack())
+        val parseContext = ParseContext.of(context.level.server.createCommandSourceStack()!!)
         val parseBox = context.level.server.commands.parseBox()
         @Suppress("UNCHECKED_CAST")
         val dispatcher = (parseBox as CommandBoxAccessor<ParseContext>).getDispatcher()
@@ -1331,7 +1331,7 @@ object TestCommandCrafter {
     }
 
     fun getParsingCommandSource(context: GameTestHelper): CommandSourceStack =
-        context.level.server.createCommandSourceStack()
+        context.level.server.createCommandSourceStack()!!
             .withPosition(Vec3.ZERO) // Default position is the worldspawn, which changes between test so it must be set to another value
 
     @Suppress("UNCHECKED_CAST")

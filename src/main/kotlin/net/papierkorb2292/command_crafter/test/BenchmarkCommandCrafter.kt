@@ -78,7 +78,7 @@ object BenchmarkCommandCrafter {
         buildAndRegisterDebuggableFunction(functionId, lines, context)
 
         val functionCommandString = "function $functionId"
-        val source = context.level.server.createCommandSourceStack().withSuppressedOutput()
+        val source = context.level.server.createCommandSourceStack()!!.withSuppressedOutput()
         val functionCommand = context.level.server.commands.parseBox().parse(functionCommandString, ParseContext.of(source))
 
         benchmark("Test Debugger", 500, 500) {
@@ -109,8 +109,6 @@ object BenchmarkCommandCrafter {
     }
 
     private fun buildAndRegisterDebuggableFunction(id: Identifier, lines: List<String>, context: GameTestHelper) {
-        val source = context.level.server.createCommandSourceStack().withSuppressedOutput()
-
         val parserProvider = TestCommandCrafter.getParserProvider(context)
         val resourceCreator = ParsedResourceCreator(id, "test", parserProvider)
         val infoSetCallbacks = ArrayList<(ResourceStackInfo) -> Unit>()

@@ -327,7 +327,7 @@ class RangeFunctionTagDebugInformation(
                         debugFrame.pauseContext.stepIntoFrame()
                     })
                     val currentFunctionId = debugFrame.pauseContext.server.functions
-                        .getTag(debugFrame.tagId)!!
+                        .getTag(debugFrame.tagId).get()
                         .elementAt(debugFrame.currentEntryIndex)
                     label = "Step into function '$currentFunctionId'"
                 })

@@ -1,7 +1,6 @@
 package net.papierkorb2292.command_crafter.parser.helper
 
 import com.fasterxml.jackson.annotation.JsonIgnore
-import com.mojang.brigadier.context.CommandContext
 import com.mojang.datafixers.util.Either
 import com.mojang.datafixers.util.Pair
 import net.minecraft.commands.CommandSourceStack
@@ -16,7 +15,7 @@ class MutableFunctionArgument(val isTag: Boolean, val isInline: Boolean): Functi
     @JsonIgnore
     val idSetter: (Identifier) -> Unit = { id = it }
 
-    override fun create(context: CommandContext<CommandSourceStack>): Collection<CommandFunction<CommandSourceStack>> {
+    override fun create(context: CommandSourceStack): Collection<CommandFunction<CommandSourceStack>> {
         id.let {
             requireNotNull(it)
             return if(isTag)
@@ -26,7 +25,7 @@ class MutableFunctionArgument(val isTag: Boolean, val isInline: Boolean): Functi
         }
     }
 
-    override fun unwrap(context: CommandContext<CommandSourceStack>): Pair<Identifier, Either<CommandFunction<CommandSourceStack>, Collection<CommandFunction<CommandSourceStack>>>> {
+    override fun unwrap(context: CommandSourceStack): Pair<Identifier, Either<CommandFunction<CommandSourceStack>, Collection<CommandFunction<CommandSourceStack>>>> {
         id.let {
             requireNotNull(it)
             return Pair.of(it,
@@ -38,7 +37,7 @@ class MutableFunctionArgument(val isTag: Boolean, val isInline: Boolean): Functi
         }
     }
 
-    override fun unwrapToCollection(context: CommandContext<CommandSourceStack>): Pair<Identifier, Collection<CommandFunction<CommandSourceStack>>> {
+    override fun unwrapToCollection(context: CommandSourceStack): Pair<Identifier, Collection<CommandFunction<CommandSourceStack>>> {
         id.let {
             requireNotNull(it)
             return Pair.of(it, if(isTag)
