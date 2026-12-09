@@ -45,6 +45,7 @@ import net.papierkorb2292.command_crafter.editor.processing.command_arguments.Co
 import net.papierkorb2292.command_crafter.editor.processing.helper.*
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringRangeTreeJsonResourceAnalyzer
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolManager
+import net.papierkorb2292.command_crafter.mixin.editor.CommandBoxAccessor
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import net.papierkorb2292.command_crafter.parser.Language
@@ -175,7 +176,7 @@ object ClientCommandCrafter : ClientModInitializer {
     }
 
     fun getCustomIngameSuggestions(input: String, cursor: Int): CompletableFuture<Suggestions> {
-        val emptySuggestions = CompletableFuture.completedFuture(Suggestions(StringRange.at(cursor), listOf()))
+         val emptySuggestions = CompletableFuture.completedFuture(Suggestions(StringRange.at(cursor), listOf()))
         if(!CommandCrafter.config.addIngameSuggestions)
             return emptySuggestions
         // Make sure to use CommandCrafter's command tree, which has extra info
@@ -205,18 +206,20 @@ object ClientCommandCrafter : ClientModInitializer {
         val node = parsedNode.node
         if(node !is ArgumentCommandNode<*, *>)
             return emptySuggestions
-        val analyzer = CommandArgumentAnalyzerService.getAnalyzerForType(node.type::class.java)!!
+        val analyzer = CommandArgumentAnalyzerService.getAnalyzerForType(SerializableArgument.unwrapOrThrow(node.type).javaClass)!!
         directiveReader.cursor = parsedNode.range.start
         try {
-            analyzer.analyze(
-                context,
-                SerializableArgument.castOrThrow(node.type),
-                parsedNode.range,
-                node.name,
-                directiveReader,
-                NodeAnalyzingExecutor.Immediate,
-                analyzingResult,
-            )
+            CommandBoxAccessor.callRunWithParseContext({
+                analyzer.analyze(
+                    context,
+                    SerializableArgument.castOrThrow(node.type),
+                    parsedNode.range,
+                    node.name,
+                    directiveReader,
+                    NodeAnalyzingExecutor.Immediate,
+                    analyzingResult,
+                )
+            }, source)
         } catch(e: Exception) {
             CommandCrafter.LOGGER.debug("Error while analyzing command node ${node.name} for chat", e)
         }

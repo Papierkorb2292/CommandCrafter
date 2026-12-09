@@ -99,7 +99,7 @@ private fun EditorDebugConnection.runOneTimeDebugTarget(server: MinecraftServer,
                     })
                     return@ifPresentOrElse
                 }
-                ServerFunctionManager.execute(it, server.createCommandSourceStack())
+                ServerFunctionManager.execute(it, server.createCommandSourceStack()!!)
             }, {
                 output(OutputEventArguments().apply {
                     category = OutputEventArgumentsCategory.IMPORTANT

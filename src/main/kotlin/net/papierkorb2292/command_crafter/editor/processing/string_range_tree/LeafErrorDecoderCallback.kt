@@ -5,6 +5,7 @@ import com.mojang.brigadier.context.StringRange
 import com.mojang.serialization.DataResult
 import com.mojang.serialization.Dynamic
 import com.mojang.serialization.DynamicOps
+import com.mojang.serialization.MapLike
 import net.papierkorb2292.command_crafter.editor.processing.AnalyzingResourceCreator
 import net.papierkorb2292.command_crafter.editor.processing.BranchBehaviorProvider
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecoderBehavior
@@ -14,6 +15,7 @@ import net.papierkorb2292.command_crafter.parser.FileMappingInfo
 import org.eclipse.lsp4j.Diagnostic
 import org.eclipse.lsp4j.DiagnosticSeverity
 import java.util.*
+import java.util.stream.Stream
 import kotlin.jvm.optionals.getOrNull
 
 /**
@@ -234,7 +236,13 @@ class LeafErrorDecoderCallback<TNode : Any>(
         }
 
         // Don't suppress errors for getIntStream and such, because those won't be partially matched, but check that the encoded type is correct
-        override fun getMap(input: TNode) = onNodeAccess(input, delegate.getMap(input))
+        override fun getMap(input: TNode) = onNodeAccess(input, delegate.getMap(input)).map { map -> object : MapLike<TNode> by map {
+            override fun entries(): Stream<com.mojang.datafixers.util.Pair<TNode, TNode>> {
+                if(ExtraDecoderBehavior.MAP_LIKE_NODE_GETTER.isBound)
+                    ExtraDecoderBehavior.MAP_LIKE_NODE_GETTER.get().value = input
+                return map.entries()
+            }
+        } as MapLike<TNode> }
         override fun getMapValues(input: TNode) = onNodeAccess(input, delegate.getMapValues(input))
         override fun getMapEntries(input: TNode) = onNodeAccess(input, delegate.getMapEntries(input))
         override fun getList(input: TNode) = errorForMismatchedTypeHint(input, StringRangeTree.NodeTypeHint.LIST, onNodeAccess(input, delegate.getList(input)))

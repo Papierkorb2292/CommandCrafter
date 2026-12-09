@@ -14,7 +14,6 @@ import java.util.Set;
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrNull;
 import static net.papierkorb2292.command_crafter.helper.UtilKt.getOrFalse;
 
-//TODO: This totally changes for 26.4
 // Create compatibility with adventure-platform-mod
 // The mod expects a player entity in CommandManager.makeTreeForSource, which CommandCrafter
 // does not provide. This mixin adds a null check when syncing the tree to fix the issue.

@@ -12,12 +12,14 @@ import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.St
 import net.papierkorb2292.command_crafter.helper.getOrNull
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
 import net.papierkorb2292.command_crafter.parser.FileMappingInfo
+import org.apache.commons.lang3.mutable.MutableObject
 import org.eclipse.lsp4j.CompletionItem
 import java.util.stream.Stream
 
 interface ExtraDecoderBehavior<TNode : Any> {
     companion object {
         private val CURRENT_EXTRA_DECODER_BEHAVIOR = ScopedValue.newInstance<RegisteredBehavior<*>>()
+        val MAP_LIKE_NODE_GETTER = ScopedValue.newInstance<MutableObject<Any>>()
         val IDENTITY_LATE_ADDITION_RUNNER = object : LateAdditionRunner {
             override fun <T> acceptLateAddition(adder: () -> T): T = adder()
         }

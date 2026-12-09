@@ -5,6 +5,7 @@ import com.mojang.serialization.DataResult
 import com.mojang.serialization.Dynamic
 import com.mojang.serialization.DynamicOps
 import com.mojang.serialization.MapLike
+import net.papierkorb2292.command_crafter.Util
 import java.util.*
 import java.util.function.BiConsumer
 import java.util.function.Consumer
@@ -37,9 +38,9 @@ class AccessedKeysWatcherDynamicOps<T : Any>(override val delegate: DynamicOps<T
     override fun getMapEntries(input: T): DataResult<Consumer<BiConsumer<T, T>>> =
         delegate.getMapEntries(input).map { entryConsumer ->
             Consumer { biConsumer ->
-                entryConsumer.accept { key, value ->
+                entryConsumer.accept { key, value : T? ->
                     addAccessedKey(input, key)
-                    biConsumer.accept(key, value)
+                    biConsumer.accept(key, Util.nullIsFine<T>(value)) // Minecraft doesn't properly null mark this...
                 }
             }
         }
