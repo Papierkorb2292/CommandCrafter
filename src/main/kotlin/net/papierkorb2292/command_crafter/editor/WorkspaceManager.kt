@@ -53,8 +53,11 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     }
 
     fun onWorkspaceFileChange(uri: String, changeType: FileChangeType, createdStats: FileStat?) {
-        if(changeType == FileChangeType.Created)
-            require(createdStats != null) { "Created file must have metadata" }
+        if(changeType == FileChangeType.Created && createdStats == null) {
+            // Maybe the file was deleted immediately?
+            CommandCrafter.LOGGER.warn("WorkspaceManager: Skipping created file without metadata")
+            return
+        }
 
         val parsedUri = EditorURI.parseURI(uri)
         val fileName = parsedUri.getFileName()
