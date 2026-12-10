@@ -198,7 +198,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
             file.persistentAnalyzerData = null // Make sure all data is properly regenerated
             file.startAnalyzingFile(this)
         }
-        //TODO: Analyze workspace files too
+        //TODO: Analyze workspace files too (and call update callbacks)
 
         if(anyMatched)
             client!!.refreshDiagnostics() // Diagnostics have to be pulled again
@@ -431,7 +431,13 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                     val analyzer = file.startAnalyzingFile(this@MinecraftLanguageServer)
                         ?: return@thenCompose CompletableFuture.completedFuture(DocumentDiagnosticReport(RelatedFullDocumentDiagnosticReport()))
                     analyzer.result.thenApply {
-                        val fullDiagnostics = it.diagnostics + analyzer.combinedSymbols.markUnknownSymbols(it)
+                        // Only mark unknown symbols after workspace scan is finished, so there aren't errors all over the place initially when opening a workspace.
+                        // The missing diagnostics are later filled in by the workspace diagnostics
+                        val fullDiagnostics =
+                            if(workspaceManager.finishedWorkspaceScan)
+                                it.diagnostics + analyzer.combinedSymbols.markUnknownSymbols(it)
+                            else
+                                it.diagnostics
                         fillDiagnosticsSource(fullDiagnostics)
                         DocumentDiagnosticReport(RelatedFullDocumentDiagnosticReport(fullDiagnostics))
                     }
@@ -630,9 +636,33 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
 
             }
 
+            private var workspaceUpdateFuture: CompletableFuture<Unit> = CompletableFuture()
+
+            init {
+                workspaceManager.addWorkspaceAnalyzingUpdateCallback {
+                    synchronized(this) {
+                        val prevFuture = workspaceUpdateFuture
+                        workspaceUpdateFuture = CompletableFuture()
+                        prevFuture.complete(Unit)
+                    }
+                }
+            }
+
+            @Synchronized
             override fun diagnostic(params: WorkspaceDiagnosticParams): CompletableFuture<WorkspaceDiagnosticReport> {
-                // No-op for now, but by supporting workspace diagnostics VSCode doesn't discard a file's diagnostics when the file is closed
-                return CompletableFuture.completedFuture(WorkspaceDiagnosticReport(listOf()))
+                // Even though VSCode can periodically send these requests, we wait for a workspace update so relevant diagnostics can always be sent immediately
+                return workspaceUpdateFuture.thenCompose {
+                    val report = computeDiagnostics()
+                    if(report.items.isEmpty()) {
+                        diagnostic(params) // No need to send over an empty report, just wait for the next update
+                    } else {
+                        CompletableFuture.completedFuture(report)
+                    }
+                }
+            }
+
+            private fun computeDiagnostics() : WorkspaceDiagnosticReport {
+                return WorkspaceDiagnosticReport(listOf())
             }
         }
     }

@@ -2,6 +2,7 @@ package net.papierkorb2292.command_crafter.editor
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
+import net.papierkorb2292.command_crafter.CommandCrafter
 import net.papierkorb2292.command_crafter.editor.files.FileStat
 import net.papierkorb2292.command_crafter.editor.files.FileType
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
@@ -12,6 +13,7 @@ import net.papierkorb2292.command_crafter.editor.processing.symbols.WorkspacePac
 import net.papierkorb2292.command_crafter.helper.DaemonThreadFactory
 import net.papierkorb2292.command_crafter.helper.TrackingThreadFactory
 import org.eclipse.lsp4j.FileChangeType
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 
@@ -25,8 +27,11 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     private val workspaceFiles: MutableMap<String, EditorDocument> = HashMap()
     private val workspacePackInfos: MutableMap<String, WorkspacePackInfo> = HashMap()
     private val workspacePackFolderNames: Object2IntMap<Pair<String, PackContentFileType.PackType>> = Object2IntOpenHashMap()
+    private val workspaceAnalyzingUpdateCallbacks = mutableListOf<() -> Unit>()
 
     val processingExecutor: ExecutorService = Executors.newSingleThreadExecutor(trackingThreadFactory)
+    var finishedWorkspaceScan: Boolean = false
+        private set
 
     fun findDatapackForUri(uri: EditorURI): WorkspacePackInfo? {
         var result: WorkspacePackInfo? = null
@@ -43,13 +48,14 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
 
     fun scanWorkspaceForPacks() {
         val fileAccess = languageServer.getFileAccess() ?: return
-        fileAccess.findFiles("**/pack.mcmeta").thenAccept { packMetaFiles ->
-            processingExecutor.execute {
-                for(packMetaFile in packMetaFiles) {
-                    addWorkspacePackInfo(EditorURI.parseURI(packMetaFile))
-                }
+        addAnalyzingFuture(fileAccess.findFiles("**/pack.mcmeta").thenComposeAsync({ packMetaFiles ->
+            val futures = packMetaFiles.map { packMetaFile ->
+                addWorkspacePackInfo(EditorURI.parseURI(packMetaFile))
             }
-        }
+            CompletableFuture.allOf(*futures.toTypedArray())
+        }, processingExecutor).thenRun {
+            finishedWorkspaceScan = true
+        })
     }
 
     fun onWorkspaceFileChange(uri: String, changeType: FileChangeType, createdStats: FileStat?) {
@@ -65,9 +71,9 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             when(changeType) {
                 FileChangeType.Created ->
                     if(createdStats!!.type.hasFlag(FileType.FILE))
-                        addWorkspacePackInfo(parsedUri)
+                        addAnalyzingFuture(addWorkspacePackInfo(parsedUri))
                 FileChangeType.Deleted ->
-                    removeWorkspacePackInfo(parsedUri)
+                    removeWorkspacePackInfo(parsedUri)?.let { addAnalyzingFuture(it) }
                 FileChangeType.Changed -> {}
             }
         } else if(fileName == "assets" || fileName == "data") {
@@ -89,12 +95,13 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                 stopTrackingWorkspaceFile(uri, true)
             else // When deleting a folder, vscode doesn't send delete events for all files in the folder, so find all files in the folder
                 stopTrackingWorkspaceFolder(uri)
+            runUpdateCallbacks()
         } else if(changeType == FileChangeType.Created && createdStats!!.type.hasFlag(FileType.FILE)) {
-            startTrackingWorkspaceFile(uri, parsedUri)
+            addAnalyzingFuture(startTrackingWorkspaceFile(uri, parsedUri))
         }
     }
 
-    fun updateAllFilePackInfos(openFiles: Collection<EditorDocument>) {
+    fun updateAllFilePackInfos(openFiles: Collection<EditorDocument>): CompletableFuture<Void>? {
         var anyChanged = false
         for(file in openFiles) {
             val prevPackInfo = file.workspacePackInfo
@@ -109,6 +116,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             file.startAnalyzingFile(languageServer)
         }
 
+        val updateFutures = mutableListOf<CompletableFuture<*>>();
         val workspaceFilesIt = workspaceFiles.iterator()
         while(workspaceFilesIt.hasNext()) {
             val (uri, file) = workspaceFilesIt.next()
@@ -132,26 +140,30 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                 continue
             }
 
-            startTrackingWorkspaceFile(uri, file.parsedUri, useExistingFile = true)
+            updateFutures += startTrackingWorkspaceFile(uri, file.parsedUri, useExistingFile = true)
         }
 
-        if(anyChanged)
+        if(anyChanged) {
             languageServer.client!!.refreshDiagnostics()
+            return CompletableFuture.allOf(*updateFutures.toTypedArray())
+        }
+
+        return null
     }
 
     // Should only be called from the processing executor
-    private fun startTrackingWorkspaceFile(uri: String, parsedUri: EditorURI = EditorURI.parseURI(uri), useExistingFile: Boolean = false) {
+    private fun startTrackingWorkspaceFile(uri: String, parsedUri: EditorURI = EditorURI.parseURI(uri), useExistingFile: Boolean = false): CompletableFuture<Void> {
         trackingThreadFactory.assertCurrentThread()
         val document: EditorDocument
         if(!useExistingFile) {
-            val filePackInfo = findDatapackForUri(parsedUri) ?: return
+            val filePackInfo = findDatapackForUri(parsedUri) ?: return CompletableFuture.completedFuture(null)
             document = EditorDocument(uri, mutableListOf()).apply {
                 setWorkspacePackInfo(filePackInfo)
             }
-            val symbolInfo = MinecraftLanguageServer.fileSymbolInfos[document.typedId?.type] ?: return
+            val symbolInfo = MinecraftLanguageServer.fileSymbolInfos[document.typedId?.type] ?: return CompletableFuture.completedFuture(null)
             val fileExtension = parsedUri.getFileName().substringAfter('.', "")
             if(symbolInfo.fileExtension != fileExtension)
-                return
+                return CompletableFuture.completedFuture(null)
 
             workspaceFiles[uri] = document
         } else {
@@ -173,24 +185,24 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         }
 
         if(symbolInfo.analyzeMode == SymbolAnalyzeMode.NoAnalyzer)
-            return
+            return CompletableFuture.completedFuture(null)
 
-        fun analyzeContent() {
+        fun analyzeContent(): CompletableFuture<Void> {
             // TODO: Analyze
             if(symbolInfo.analyzeMode == SymbolAnalyzeMode.AnalyzerWithDocumentation) {
                 // TODO: Add symbol again later if analyzer provides documentation, but only if analyzer wasn't cancelled (file was deleted, packs changed, etc.)
             }
+            return CompletableFuture.completedFuture(null)
         }
 
         if(useExistingFile) {
-            analyzeContent()
-            return
+            return analyzeContent()
         }
 
-        languageServer.getFileContent(uri).thenAcceptAsync({ content ->
+        return languageServer.getFileContent(uri).thenComposeAsync({ content ->
             val currentDocument = workspaceFiles[uri]
             if(currentDocument == null || currentDocument.workspacePackInfo != filePackInfo)
-                return@thenAcceptAsync
+                return@thenComposeAsync CompletableFuture.completedFuture(null)
             val fullDocument = EditorDocument.fromString(uri, content)
             fullDocument.setWorkspacePackInfo(filePackInfo)
             workspaceFiles[uri] = fullDocument
@@ -232,17 +244,18 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     }
 
     // Should only be called from the processing executor
-    private fun addWorkspacePackInfo(packMetaUri: EditorURI) {
+    private fun addWorkspacePackInfo(packMetaUri: EditorURI): CompletableFuture<Void> {
         trackingThreadFactory.assertCurrentThread()
         val parent = packMetaUri.getParent()
         val parentString = parent.toString()
         if(workspacePackInfos.containsKey(parentString))
-            return
-        WorkspacePackInfo.forFolder(parent, languageServer).thenAcceptAsync({ newPackInfo ->
+            return CompletableFuture.completedFuture(null)
+        return WorkspacePackInfo.forFolder(parent, languageServer).thenComposeAsync({ newPackInfo ->
             workspacePackInfos[parentString] = newPackInfo
             changeWorkspacePackFolderNameCount(newPackInfo, 1)
-            updateAllFilePackInfos(languageServer.openFiles.values)
-            val fileAccess = languageServer.getFileAccess() ?: return@thenAcceptAsync
+            val fileFutures = mutableListOf<CompletableFuture<*>>()
+            updateAllFilePackInfos(languageServer.openFiles.values)?.let { fileFutures += it }
+            val fileAccess = languageServer.getFileAccess() ?: return@thenComposeAsync CompletableFuture.completedFuture(null)
             val files = fileAccess.findFilesRelative(FindFilesRelativeParams(newPackInfo.baseUri.toString(), "**")).get()
 
             for(uri in files) {
@@ -252,24 +265,26 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                     if(newFilePackInfo == newPackInfo) {
                         stopTrackingWorkspaceFile(uri, false)
                         existingFile.setWorkspacePackInfo(newPackInfo)
-                        startTrackingWorkspaceFile(uri, existingFile.parsedUri, true)
+                        fileFutures += startTrackingWorkspaceFile(uri, existingFile.parsedUri, true)
                     }
                 } else {
-                    startTrackingWorkspaceFile(uri)
+                    fileFutures += startTrackingWorkspaceFile(uri)
                 }
             }
+            CompletableFuture.allOf(*fileFutures.toTypedArray())
         }, processingExecutor)
     }
 
     // Should only be called from the processing executor
-    private fun removeWorkspacePackInfo(packMetaUri: EditorURI) {
+    private fun removeWorkspacePackInfo(packMetaUri: EditorURI): CompletableFuture<Void>? {
         trackingThreadFactory.assertCurrentThread()
         val baseUri = packMetaUri.getParent().toString()
         val pack = workspacePackInfos.remove(baseUri)
         if(pack != null) {
             changeWorkspacePackFolderNameCount(pack, -1)
-            updateAllFilePackInfos(languageServer.openFiles.values)
+            return updateAllFilePackInfos(languageServer.openFiles.values)
         }
+        return null
     }
 
     // Should only be called from the processing executor
@@ -286,5 +301,24 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
 
     private fun analyzeAllPackFiles(pack: WorkspacePackInfo) {
         languageServer.analyzeAllFiles { file -> file.workspacePackInfo == pack }
+    }
+
+    /**
+     * Registers a callback that will be called whenever a change to the workspace finishes processing
+     */
+    fun addWorkspaceAnalyzingUpdateCallback(callback: () -> Unit) {
+        workspaceAnalyzingUpdateCallbacks.add(callback)
+    }
+
+    private fun addAnalyzingFuture(future: CompletableFuture<*>) {
+        future.thenRun {
+            runUpdateCallbacks()
+        }
+    }
+
+    fun runUpdateCallbacks() {
+        for(callback in workspaceAnalyzingUpdateCallbacks) {
+            callback()
+        }
     }
 }
