@@ -101,9 +101,9 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         }
     }
 
-    fun updateAllFilePackInfos(openFiles: Collection<EditorDocument>): CompletableFuture<Void>? {
+    fun updateAllFilePackInfos(): CompletableFuture<Void>? {
         var anyChanged = false
-        for(file in openFiles) {
+        for(file in languageServer.openFiles.values) {
             val prevPackInfo = file.workspacePackInfo
             val newPackInfo = findDatapackForUri(file.parsedUri)
             if(prevPackInfo == newPackInfo)
@@ -254,7 +254,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             workspacePackInfos[parentString] = newPackInfo
             changeWorkspacePackFolderNameCount(newPackInfo, 1)
             val fileFutures = mutableListOf<CompletableFuture<*>>()
-            updateAllFilePackInfos(languageServer.openFiles.values)?.let { fileFutures += it }
+            updateAllFilePackInfos()?.let { fileFutures += it }
             val fileAccess = languageServer.getFileAccess() ?: return@thenComposeAsync CompletableFuture.completedFuture(null)
             val files = fileAccess.findFilesRelative(FindFilesRelativeParams(newPackInfo.baseUri.toString(), "**")).get()
 
@@ -282,7 +282,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         val pack = workspacePackInfos.remove(baseUri)
         if(pack != null) {
             changeWorkspacePackFolderNameCount(pack, -1)
-            return updateAllFilePackInfos(languageServer.openFiles.values)
+            return updateAllFilePackInfos()
         }
         return null
     }
