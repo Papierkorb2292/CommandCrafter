@@ -152,4 +152,12 @@ public abstract class ServerPlayerMixin extends Avatar {
         if(!(super.level() instanceof DummyWorld)) return;
         FallbackPlayer.Companion.readSpecialTags(input);
     }
+
+    @WrapMethod(method = "gameMode")
+    private GameType command_crafter$allowNullGameModeGet(Operation<GameType> op) {
+        //noinspection resource
+        if (super.level() instanceof DummyWorld)
+            return null;
+        return op.call();
+    }
 }
