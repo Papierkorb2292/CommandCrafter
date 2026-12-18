@@ -14,10 +14,11 @@ interface DelegatingDynamicOps<T : Any>: DynamicOps<T> {
     val delegate: DynamicOps<T>
     val delegateTypedLists: Boolean
         get() = true
-    override fun empty(): T = delegate.empty()
+    // Some of these can be null, for example from `JavaOps`.
+    override fun empty(): T? = delegate.empty()
     override fun emptyMap(): T = delegate.emptyMap()
     override fun emptyList(): T = delegate.emptyList()
-    override fun <U : Any> convertTo(outOps: DynamicOps<U>, input: T): U = delegate.convertTo(outOps, input)
+    override fun <U : Any> convertTo(outOps: DynamicOps<U>, input: T): U? = delegate.convertTo(outOps, input)
     override fun getNumberValue(input: T): DataResult<Number> = delegate.getNumberValue(input)
     override fun getNumberValue(input: T, defaultValue: Number): Number = delegate.getNumberValue(input, defaultValue)
     override fun createNumeric(i: Number): T = delegate.createNumeric(i)

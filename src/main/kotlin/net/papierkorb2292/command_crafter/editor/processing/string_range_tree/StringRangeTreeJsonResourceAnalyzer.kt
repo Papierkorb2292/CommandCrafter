@@ -35,7 +35,7 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
         val tagPrefix = "tags/"
         val tagRegistry = if(contentTypeFilePath.startsWith(tagPrefix)) {
             languageServer.dynamicRegistryManager
-                .lookup(ResourceKey.createRegistryKey(Identifier.withDefaultNamespace(contentTypeFilePath.substring(tagPrefix.length))))
+                .lookup(ResourceKey.createRegistryKey<Any>(Identifier.withDefaultNamespace(contentTypeFilePath.substring(tagPrefix.length))))
                 .getOrNull()
         } else null
         val analyzingResult = if(tagRegistry != null) {

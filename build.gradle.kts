@@ -138,6 +138,7 @@ tasks {
     withType<KotlinJvmCompile>().configureEach {
         compilerOptions {
             jvmTarget.set(JvmTarget.fromTarget(javaVersion.toString()))
+            freeCompilerArgs.add("-Xjspecify-annotations=warn")
         }
     }
     jar { from("LICENSE") { rename { "${it}_${base.archivesName.get()}" } } }
