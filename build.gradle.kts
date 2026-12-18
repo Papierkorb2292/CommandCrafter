@@ -2,7 +2,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonObject
 import org.apache.log4j.LogManager
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
+import org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,10 +30,10 @@ repositories {
     }
 }
 dependencies {
-    minecraft("com.mojang", "minecraft", project.extra["minecraft_version"] as String)
-    implementation("net.fabricmc", "fabric-loader", project.extra["loader_version"] as String)
-    implementation("net.fabricmc.fabric-api", "fabric-api", project.extra["fabric_version"] as String)
-    implementation("net.fabricmc", "fabric-language-kotlin", project.extra["fabric_language_kotlin_version"] as String)
+    minecraft("com.mojang:minecraft:${project.extra["minecraft_version"]}")
+    implementation("net.fabricmc:fabric-loader:${project.extra["loader_version"]}")
+    implementation("net.fabricmc.fabric-api:fabric-api:${project.extra["fabric_version"]}")
+    implementation("net.fabricmc:fabric-language-kotlin:${project.extra["fabric_language_kotlin_version"]}")
 
     compileOnly("com.terraformersmc:modmenu:${project.extra["modmenu_version"]}")
 
@@ -69,45 +69,61 @@ loom {
     }
 
     runs {
+        configureEach {
+            preferGradleTask.set(false)
+        }
+
         if(!Files.isDirectory(Path.of("build/gametest")))
             Path.of("build/gametest").createDirectories()
         create("gametest") {
             server()
-            ideConfigGenerated(true)
-            source(sourceSets["main"])
-            name("Game Test")
-            vmArg("-Dfabric-api.gametest")
-            vmArg("-Dfabric-api.gametest.report-file=${project.layout.buildDirectory}/junit.xml")
-            vmArg("-Dfabric-api.gametest.filter=command_crafter:test_command_crafter_*")
-            vmArgs("-XX:+AllowEnhancedClassRedefinition", "-XX:+IgnoreUnrecognizedVMOptions") // Enable enhanced class redefinition of Jetbrains JVM
-            runDir("build/gametest")
+            generateRunConfig.set(true)
+            sourceSet.set("main")
+            displayName.set("Game Test")
+            jvmArguments.addAll(
+                "-Dfabric-api.gametest",
+                "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory}/junit.xml",
+                "-Dfabric-api.gametest.filter=command_crafter:test_command_crafter_*",
+                "-XX:+AllowEnhancedClassRedefinition",
+                "-XX:+IgnoreUnrecognizedVMOptions"
+            ) // Enable enhanced class redefinition of Jetbrains JVM
+            runDirectory.set(file("build/gametest"))
         }
 
         create("benchmark") {
             server()
-            ideConfigGenerated(true)
-            source(sourceSets["main"])
-            name("Benchmark")
-            vmArg("-Dfabric-api.gametest")
-            vmArg("-Dfabric-api.gametest.report-file=${project.layout.buildDirectory}/junit.xml")
-            vmArg("-Dfabric-api.gametest.filter=command_crafter:benchmark_command_crafter_*")
-            vmArgs("-XX:+AllowEnhancedClassRedefinition", "-XX:+IgnoreUnrecognizedVMOptions") // Enable enhanced class redefinition of Jetbrains JVM
-            runDir("build/gametest")
+            generateRunConfig.set(true)
+            sourceSet.set("main")
+            displayName.set("Benchmark")
+            jvmArguments.addAll(
+                "-Dfabric-api.gametest",
+                "-Dfabric-api.gametest.report-file=${project.layout.buildDirectory}/junit.xml",
+                "-Dfabric-api.gametest.filter=command_crafter:benchmark_command_crafter_*",
+                "-XX:+AllowEnhancedClassRedefinition",
+                "-XX:+IgnoreUnrecognizedVMOptions"
+            ) // Enable enhanced class redefinition of Jetbrains JVM
+            runDirectory.set(file("build/gametest"))
         }
 
         getByName("client") {
-            vmArg("@$mixinJavaagentArgFile")
-            vmArgs("-XX:+AllowEnhancedClassRedefinition", "-XX:+IgnoreUnrecognizedVMOptions") // Enable enhanced class redefinition of Jetbrains JVM
+            jvmArguments.addAll(
+                "@$mixinJavaagentArgFile",
+                "-XX:+AllowEnhancedClassRedefinition",
+                "-XX:+IgnoreUnrecognizedVMOptions"
+            ) // Enable enhanced class redefinition of Jetbrains JVM
             val devUsername = project.extra["dev_username"] as String
-            programArg("--username=$devUsername")
+            programArguments.add("--username=$devUsername")
             val uuid = fetchPlayerUUID(devUsername)
             if(uuid != null)
-                programArg("--uuid=$uuid")
+                programArguments.add("--uuid=$uuid")
         }
 
         getByName("server") {
-            vmArg("@$mixinJavaagentArgFile")
-            vmArgs("-XX:+AllowEnhancedClassRedefinition", "-XX:+IgnoreUnrecognizedVMOptions") // Enable enhanced class redefinition of Jetbrains JVM
+            jvmArguments.addAll(
+                "@$mixinJavaagentArgFile",
+                "-XX:+AllowEnhancedClassRedefinition",
+                "-XX:+IgnoreUnrecognizedVMOptions"
+            ) // Enable enhanced class redefinition of Jetbrains JVM
         }
     }
 }
@@ -119,7 +135,7 @@ tasks {
         targetCompatibility = javaVersion.toString()
         options.release.set(javaVersion.toString().toInt())
     }
-    withType<KotlinCompile> {
+    withType<KotlinJvmCompile>().configureEach {
         compilerOptions {
             jvmTarget.set(JvmTarget.fromTarget(javaVersion.toString()))
         }
