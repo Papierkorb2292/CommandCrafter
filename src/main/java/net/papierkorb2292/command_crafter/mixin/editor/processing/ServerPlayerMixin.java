@@ -157,7 +157,7 @@ public abstract class ServerPlayerMixin extends Avatar {
     private GameType command_crafter$allowNullGameModeGet(Operation<GameType> op) {
         //noinspection resource
         if (super.level() instanceof DummyWorld)
-            return null;
+            return GameType.DEFAULT_MODE;
         return op.call();
     }
 }

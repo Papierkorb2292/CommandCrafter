@@ -617,9 +617,9 @@ public class EntitySelectorOptionsMixin {
                     target = "Lnet/minecraft/commands/arguments/selector/EntitySelectorParser;addPredicate(Ljava/util/function/Predicate;)V"
             ),
             slice = @Slice(
-                    from = @At(
+                    to = @At(
                             value = "INVOKE",
-                            target = "Lnet/minecraft/core/DefaultedRegistry;getOptional(Lnet/minecraft/resources/Identifier;)Ljava/util/Optional;"
+                            target = "Lnet/minecraft/commands/arguments/selector/EntitySelectorParser;limitToType(Lnet/minecraft/world/entity/EntityType;)V"
                     )
             )
     )
@@ -637,9 +637,9 @@ public class EntitySelectorOptionsMixin {
                     target = "Lnet/minecraft/commands/arguments/selector/EntitySelectorParser;addPredicate(Ljava/util/function/Predicate;)V"
             ),
             slice = @Slice(
-                    from = @At(
+                    to = @At(
                             value = "INVOKE",
-                            target = "Lnet/minecraft/tags/TagKey;create(Lnet/minecraft/resources/ResourceKey;Lnet/minecraft/resources/Identifier;)Lnet/minecraft/tags/TagKey;"
+                            target = "Lnet/minecraft/commands/arguments/selector/options/InvertableSetOptionState;markParsedTag(Lnet/minecraft/resources/Identifier;)V"
                     )
             )
     )
