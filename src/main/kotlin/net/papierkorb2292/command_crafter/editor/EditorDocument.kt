@@ -23,6 +23,9 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
     private var analyzeHandler: FileAnalyseHandler? = null
     private var currentAnalyzer: RunningAnalyzer? = null
     val runningAnalyzers = mutableSetOf<RunningAnalyzer>()
+    var documentVersion = 0
+    // The last analyzer for which diagnostics were sent to VSCode. Used to recompute diagnostics after workspace changes.
+    var syncedDiagnosticsAnalyzer: RunningAnalyzer? = null
     var persistentAnalyzerData: Any? = null
     var workspacePackInfo: WorkspacePackInfo? = null
         private set
@@ -59,6 +62,21 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
     }
     fun createFileMappingInfo() = FileMappingInfo(stringifyLines())
 
+    @Synchronized
+    fun applyContentChanges(changes: List<TextDocumentContentChangeEvent>, version: Int) {
+        documentVersion = version
+        for(change in changes) {
+            applyContentChange(
+                change.range.start.line,
+                change.range.end.line,
+                change.range.start.character,
+                change.range.end.character,
+                change.text
+            )
+        }
+    }
+
+    @Synchronized
     fun applyContentChange(change: TextDocumentContentChangeEvent) =
         applyContentChange(
             change.range.start.line,
@@ -162,7 +180,7 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
             fileSymbols.bind(uri, result)
             completableFuture.complete(result)
         }
-        val newAnalyzer = RunningAnalyzer(completableFuture, combinedSymbols, 0, false)
+        val newAnalyzer = RunningAnalyzer(completableFuture, combinedSymbols, documentVersion, 0, false)
         currentAnalyzer = newAnalyzer
         runningAnalyzers += newAnalyzer
         completableFuture.thenRun {
@@ -204,7 +222,14 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
         analyzeHandler = MinecraftLanguageServer.analyzers.firstOrNull { it.canHandle(this) }
     }
 
-    class RunningAnalyzer(val result: CompletableFuture<AnalyzingResult>, val combinedSymbols: ImmutableSymbolAccess, var dependents: Int, var softCancelled: Boolean) {
+    @Synchronized
+    fun offerSyncedDiagnosticsAnalyzer(analyzer: RunningAnalyzer) {
+        val currentAnalyzer = syncedDiagnosticsAnalyzer
+        if(currentAnalyzer == null || analyzer.documentVersion >= currentAnalyzer.documentVersion)
+            syncedDiagnosticsAnalyzer = analyzer
+    }
+
+    class RunningAnalyzer(val result: CompletableFuture<AnalyzingResult>, val combinedSymbols: ImmutableSymbolAccess, val documentVersion: Int, var dependents: Int, var softCancelled: Boolean) {
         fun onNewDependent() {
             dependents++
         }

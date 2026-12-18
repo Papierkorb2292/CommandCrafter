@@ -16,12 +16,32 @@ class SymbolManager : ImmutableSymbolAccess {
     }
 
     @Synchronized
-    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolDeclarationFilter?): Stream<TKey> =
+    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter?): Stream<TKey> =
         getRegistry(type).getKeys(filter).stream()
 
     @Synchronized
-    override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolDeclarationFilter?): Symbol? =
+    override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter?): Symbol? =
         getRegistry(type).getSymbolOrNull(key, filter)
+
+    /**
+     * Adds all files that declare or reference a symbol to [dirtySet]
+     */
+    @Synchronized
+    fun <TKey> markRelatedFilesDirty(type: SymbolType<TKey>, key: TKey, dirtySet: MutableSet<String>, filter: SymbolLocationFilter?) {
+        // Don't pass filter here, since we have to check it afterward anyway
+        val symbol = getSymbolOrNull(type, key, null) ?: return
+        if(filter == null) {
+            dirtySet += symbol.declarations.workspaceLocations.keys
+            dirtySet += symbol.references.workspaceLocations.keys
+            return
+        }
+        dirtySet += symbol.declarations.workspaceLocations.filter { (uri, locations) ->
+            locations.any { location -> filter.canUseDeclaration(uri, location) }
+        }.keys
+        dirtySet += symbol.references.workspaceLocations.filter { (uri, locations) ->
+            locations.any { location -> filter.canUseReference(uri, location) }
+        }.keys
+    }
 
     @Synchronized
     fun bind(uri: String, visitable: SymbolLocationVisitable) {

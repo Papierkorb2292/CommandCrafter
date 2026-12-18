@@ -6,10 +6,7 @@ import net.papierkorb2292.command_crafter.CommandCrafter
 import net.papierkorb2292.command_crafter.editor.files.FileStat
 import net.papierkorb2292.command_crafter.editor.files.FileType
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
-import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolAnalyzeMode
-import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolDocInfo
-import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolLocationMap
-import net.papierkorb2292.command_crafter.editor.processing.symbols.WorkspacePackInfo
+import net.papierkorb2292.command_crafter.editor.processing.symbols.*
 import net.papierkorb2292.command_crafter.helper.DaemonThreadFactory
 import net.papierkorb2292.command_crafter.helper.TrackingThreadFactory
 import org.eclipse.lsp4j.FileChangeType
@@ -28,6 +25,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     private val workspacePackInfos: MutableMap<String, WorkspacePackInfo> = HashMap()
     private val workspacePackFolderNames: Object2IntMap<Pair<String, PackContentFileType.PackType>> = Object2IntOpenHashMap()
     private val workspaceAnalyzingUpdateCallbacks = mutableListOf<() -> Unit>()
+    private var dirtyWorkspaceFiles = mutableSetOf<String>()
 
     val processingExecutor: ExecutorService = Executors.newSingleThreadExecutor(trackingThreadFactory)
     var finishedWorkspaceScan: Boolean = false
@@ -182,6 +180,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                 null,
                 SymbolDocInfo(true)
             ))
+            markRelatedFilesDirty(type, id, null) // Includes newly tracked file, since it could be referencing itself and might have already been analyzed.
         }
 
         if(symbolInfo.analyzeMode == SymbolAnalyzeMode.NoAnalyzer)
@@ -204,6 +203,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             if(currentDocument == null || currentDocument.workspacePackInfo != filePackInfo)
                 return@thenComposeAsync CompletableFuture.completedFuture(null)
             val fullDocument = EditorDocument.fromString(uri, content)
+            // TODO: Set document version
             fullDocument.setWorkspacePackInfo(filePackInfo)
             workspaceFiles[uri] = fullDocument
             analyzeContent()
@@ -218,6 +218,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         if(typedId != null) {
             languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
                 registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(uri)
+                markRelatedFilesDirty(typedId.type, typedId.id, null)
                 registry.tryRemoveEmptySymbol(typedId.id)
             }
         }
@@ -235,6 +236,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                 if(typedId != null) {
                     languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
                         registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(fileUri)
+                        markRelatedFilesDirty(typedId.type, typedId.id, null)
                         registry.tryRemoveEmptySymbol(typedId.id)
                     }
                 }
@@ -320,5 +322,17 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         for(callback in workspaceAnalyzingUpdateCallbacks) {
             callback()
         }
+    }
+
+    @Synchronized
+    private fun <TKey> markRelatedFilesDirty(symbolType: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter?) {
+        languageServer.symbolManager.markRelatedFilesDirty(symbolType, key, dirtyWorkspaceFiles, filter)
+    }
+
+    @Synchronized
+    fun fetchAndClearDirtyWorkspaceFiles(): Set<String> {
+        val dirtyFiles = dirtyWorkspaceFiles
+        dirtyWorkspaceFiles = mutableSetOf()
+        return dirtyFiles
     }
 }

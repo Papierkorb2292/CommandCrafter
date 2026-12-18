@@ -234,6 +234,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
             })
             diagnosticProvider = DiagnosticRegistrationOptions().apply {
                 isWorkspaceDiagnostics = true
+                isInterFileDependencies = true
             }
             colorProvider = Either.forLeft(true)
             workspace = WorkspaceServerCapabilities().apply {
@@ -272,6 +273,9 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
 
         fetchSettings()
         connectServerConsole()
+        workspaceManager.addWorkspaceAnalyzingUpdateCallback {
+            client.refreshDiagnostics() // Diagnostics on all open documents have to be updated, since symbol definitions might have been added or removed
+        }
         workspaceManager.scanWorkspaceForPacks()
     }
 
@@ -305,9 +309,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                 if(params == null) return
                 val file = openFiles[params.textDocument.uri] ?: return
                 file.stopAnalyzing()
-                for(change in params.contentChanges) {
-                    file.applyContentChange(change)
-                }
+                file.applyContentChanges(params.contentChanges, params.textDocument.version ?: file.documentVersion)
                 file.startAnalyzingFile(this@MinecraftLanguageServer)
             }
 
@@ -438,6 +440,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                                 it.diagnostics + analyzer.combinedSymbols.markUnknownSymbols(it)
                             else
                                 it.diagnostics
+                        file.offerSyncedDiagnosticsAnalyzer(analyzer)
                         fillDiagnosticsSource(fullDiagnostics)
                         DocumentDiagnosticReport(RelatedFullDocumentDiagnosticReport(fullDiagnostics))
                     }
@@ -662,7 +665,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
             }
 
             private fun computeDiagnostics() : WorkspaceDiagnosticReport {
-                return WorkspaceDiagnosticReport(listOf())
+                return WorkspaceDiagnosticReport(emptyList())
             }
         }
     }

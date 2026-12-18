@@ -37,7 +37,7 @@ data class SymbolNode<TKey, TKindInfo>(
     fun offsetSymbolLocationOutput(offset: Position): SymbolNode<TKey, TKindInfo> =
         mapSymbolLocation { offset.offsetBy(it) }
 
-    fun getSymbol(symbolAccess: ImmutableSymbolAccess, filter: SymbolDeclarationFilter? = null): ImmutableSymbol? =
+    fun getSymbol(symbolAccess: ImmutableSymbolAccess, filter: SymbolLocationFilter? = null): ImmutableSymbol? =
         symbolAccess.getSymbolOrNull(type, symbolKey, filter)
 
     fun addMissingSymbolInfoToDiagnostic(diagnosticDataAdapter: DiagnosticDataAdapter) {

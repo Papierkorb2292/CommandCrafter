@@ -6,12 +6,12 @@ import org.eclipse.lsp4j.Diagnostic
 import java.util.stream.Stream
 
 interface ImmutableSymbolAccess {
-    fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolDeclarationFilter? = null): Stream<TKey>
-    fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolDeclarationFilter? = null): ImmutableSymbol?
+    fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter? = null): Stream<TKey>
+    fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter? = null): ImmutableSymbol?
 
     object Dummy : ImmutableSymbolAccess {
-        override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolDeclarationFilter?): Stream<TKey> = Stream.empty()
-        override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolDeclarationFilter?): ImmutableSymbol? = null
+        override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter?): Stream<TKey> = Stream.empty()
+        override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter?): ImmutableSymbol? = null
     }
 }
 

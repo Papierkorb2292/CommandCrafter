@@ -15,14 +15,14 @@ class OpenFileSymbolAccess(
     val fileSymbols: SymbolManager = SymbolManager()
 ) : ImmutableSymbolAccess {
 
-    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolDeclarationFilter?): Stream<TKey> = Stream.concat(
+    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter?): Stream<TKey> = Stream.concat(
         fileSymbols.getKeys(type, filter), // We can assume that fileSymbols only contains symbols from the current file, so we don't need to filter them by file path
-        environmentSymbols.getKeys(type, OutsideFileDeclarationFilter(uri, filter))
+        environmentSymbols.getKeys(type, OutsideFileLocationFilter(uri, filter))
     )
 
-    override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolDeclarationFilter?): ImmutableSymbol? {
+    override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter?): ImmutableSymbol? {
         val fileSymbol = fileSymbols.getSymbolOrNull(type, key, filter)
-        val environmentSymbol = environmentSymbols.getSymbolOrNull(type, key, OutsideFileDeclarationFilter(uri, filter))
+        val environmentSymbol = environmentSymbols.getSymbolOrNull(type, key, OutsideFileLocationFilter(uri, filter))
         if(environmentSymbol == null) return fileSymbol
         if(fileSymbol == null) return environmentSymbol
 
@@ -44,15 +44,22 @@ class OpenFileSymbolAccess(
         }
     }
 
-    class OutsideFileDeclarationFilter(
+    class OutsideFileLocationFilter(
         private val filePath: String,
-        private val delegate: SymbolDeclarationFilter?,
-    ) : SymbolDeclarationFilter {
-        override fun canUse(uri: String, location: SymbolLocationMap.SymbolLocation<SymbolDocInfo>): Boolean {
+        private val delegate: SymbolLocationFilter?,
+    ) : SymbolLocationFilter {
+        override fun canUseDeclaration(uri: String, location: SymbolLocationMap.SymbolLocation<SymbolDocInfo>): Boolean {
             // Always allow declarations through the existence of a file, which is required for recursive references, since the file's local symbols won't
             // include the symbol that is declared through the file's existence. It is only declared in the environment symbols but the uri matches
             return location.extraInfo.isDeclaredThroughExistenceOfFile
-                    || filePath != uri && (delegate == null || delegate.canUse(uri, location))
+                    || filePath != uri && (delegate == null || delegate.canUseDeclaration(uri, location))
+        }
+
+        override fun canUseReference(
+            uri: String,
+            location: SymbolLocationMap.SymbolLocation<Nothing?>,
+        ): Boolean {
+            return filePath != uri && (delegate == null || delegate.canUseReference(uri, location))
         }
     }
 }

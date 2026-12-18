@@ -19,9 +19,11 @@ class Symbol : ImmutableSymbol {
 
     fun isEmpty() = symbolLocations.values.all { it.isEmpty() }
 
-    fun matchesDeclarationFilter(filter: SymbolDeclarationFilter): Boolean {
+    fun matchesLocationFilter(filter: SymbolLocationFilter): Boolean {
         return declarations.workspaceLocations.any { (uri, locations) ->
-            locations.any { location -> filter.canUse(uri, location) }
+            locations.any { location -> filter.canUseDeclaration(uri, location) }
+        } || references.workspaceLocations.any { (uri, locations) ->
+            locations.any { location -> filter.canUseReference(uri, location) }
         }
     }
 
