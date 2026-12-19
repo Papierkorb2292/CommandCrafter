@@ -6,8 +6,9 @@ import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.LocationLink
 import org.eclipse.lsp4j.Range
 import org.eclipse.lsp4j.jsonrpc.messages.Either
+import java.util.*
 import java.util.concurrent.CompletableFuture
-import java.util.stream.Stream
+import kotlin.jvm.optionals.getOrNull
 
 class OpenFileSymbolAccess(
     private val uri: String,
@@ -15,33 +16,48 @@ class OpenFileSymbolAccess(
     val fileSymbols: SymbolManager = SymbolManager()
 ) : ImmutableSymbolAccess {
 
-    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter?): Stream<TKey> = Stream.concat(
-        fileSymbols.getKeys(type, filter), // We can assume that fileSymbols only contains symbols from the current file, so we don't need to filter them by file path
-        environmentSymbols.getKeys(type, OutsideFileLocationFilter(uri, filter))
-    )
 
-    override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter?): ImmutableSymbol? {
-        val fileSymbol = fileSymbols.getSymbolOrNull(type, key, filter)
-        val environmentSymbol = environmentSymbols.getSymbolOrNull(type, key, OutsideFileLocationFilter(uri, filter))
-        if(environmentSymbol == null) return fileSymbol
-        if(fileSymbol == null) return environmentSymbol
+    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter?): List<TKey> =
+        // We can assume that fileSymbols only contains symbols from the current file, so we don't need to filter them by file path
+        fileSymbols.getKeys(type, filter) + environmentSymbols.getKeys(type, OutsideFileLocationFilter(uri, filter))
 
-        // Combine both symbols
-        return object : ImmutableSymbol {
-            override fun getDefinition(originSelectionRange: Range?): CompletableFuture<ActualSyntaxNode.Definition> =
-                fileSymbol.getDefinition(originSelectionRange).thenCombine(environmentSymbol.getDefinition(originSelectionRange)) { fileDef, envDef ->
-                    // Combine the two definitions into one
-                    if(!fileDef.isTargetAbsolute || !envDef.isTargetAbsolute)
-                        throw IllegalStateException("Symbol definition was expected to be absolute")
-                    val combinedLocations = mutableListOf<LocationLink>()
-                    combinedLocations.addAll(fileDef.location.right ?: throw IllegalStateException("Symbol definition was expected to consist of LocationLinks"))
-                    combinedLocations.addAll(envDef.location.right ?: throw IllegalStateException("Symbol definition was expected to consist of LocationLinks"))
-                    ActualSyntaxNode.Definition(Either.forRight(combinedLocations), true)
-                }
+    override fun <TKey, TResult> querySymbol(
+        type: SymbolType<TKey>,
+        key: TKey,
+        filter: SymbolLocationFilter?,
+        default: TResult,
+        query: (ImmutableSymbol) -> TResult
+    ): TResult {
+        // Result is wrapped in an Optional to distinguish between missing symbols or the query returning null
+        val outsideFileFilter = OutsideFileLocationFilter(uri, filter)
+        val optional = fileSymbols.querySymbol(type, key, filter) { fileSymbol ->
+            environmentSymbols.querySymbol(type, key, outsideFileFilter) { environmentSymbol ->
+                Optional.ofNullable(query(CombinedSymbol(fileSymbol, environmentSymbol)))
+            } ?: Optional.ofNullable(query(fileSymbol))
+        } ?: environmentSymbols.querySymbol(type, key, outsideFileFilter) { environmentSymbol ->
+            Optional.ofNullable(query(environmentSymbol))
+        } ?: Optional.ofNullable(default)
+        @Suppress("UNCHECKED_CAST") // The only case where optional is empty is when the query returned null or the default is null, in which case TResult is nullable
+        return optional.getOrNull() as TResult
+    }
 
-            override fun getHover(languageServer: MinecraftLanguageServer): CompletableFuture<Hover>? =
-                fileSymbol.getHover(languageServer) ?: environmentSymbol.getHover(languageServer)
-        }
+    class CombinedSymbol(
+        private val fileSymbol: ImmutableSymbol,
+        private val environmentSymbol: ImmutableSymbol,
+    ) : ImmutableSymbol {
+        override fun getDefinition(originSelectionRange: Range?): CompletableFuture<ActualSyntaxNode.Definition> =
+            fileSymbol.getDefinition(originSelectionRange).thenCombine(environmentSymbol.getDefinition(originSelectionRange)) { fileDef, envDef ->
+                // Combine the two definitions into one
+                if(!fileDef.isTargetAbsolute || !envDef.isTargetAbsolute)
+                    throw IllegalStateException("Symbol definition was expected to be absolute")
+                val combinedLocations = mutableListOf<LocationLink>()
+                combinedLocations.addAll(fileDef.location.right ?: throw IllegalStateException("Symbol definition was expected to consist of LocationLinks"))
+                combinedLocations.addAll(envDef.location.right ?: throw IllegalStateException("Symbol definition was expected to consist of LocationLinks"))
+                ActualSyntaxNode.Definition(Either.forRight(combinedLocations), true)
+            }
+
+        override fun getHover(languageServer: MinecraftLanguageServer): CompletableFuture<Hover>? =
+            fileSymbol.getHover(languageServer) ?: environmentSymbol.getHover(languageServer)
     }
 
     class OutsideFileLocationFilter(

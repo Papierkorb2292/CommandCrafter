@@ -159,6 +159,7 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
         }
     }
 
+    @Synchronized
     fun analyzeFile(languageServer: MinecraftLanguageServer): RunningAnalyzer? {
         val analyzer = startAnalyzingFile(languageServer) ?: return null
         analyzer.onNewDependent()
@@ -184,7 +185,9 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
         currentAnalyzer = newAnalyzer
         runningAnalyzers += newAnalyzer
         completableFuture.thenRun {
-            runningAnalyzers -= newAnalyzer
+            synchronized(this) {
+                runningAnalyzers -= newAnalyzer
+            }
         }
         return newAnalyzer
     }
@@ -202,9 +205,12 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
 
     fun <T> registerAnalyzerCancel(analyzer: RunningAnalyzer, future: CompletableFuture<T>): CompletableFuture<T> {
         future.whenComplete { _, throwable ->
-            if(throwable is CancellationException)
-                if(analyzer.onDependentCancelled(analyzer != currentAnalyzer))
-                    runningAnalyzers -= analyzer
+            if(throwable is CancellationException) {
+                synchronized(this) {
+                    if(analyzer.onDependentCancelled(analyzer != currentAnalyzer))
+                        runningAnalyzers -= analyzer
+                }
+            }
         }
         // Make sure to return the original future, because that's the one that LSP4J will complete with a CancellationException.
         // Completing the future returned by `whenComplete` wouldn't trigger the callback.

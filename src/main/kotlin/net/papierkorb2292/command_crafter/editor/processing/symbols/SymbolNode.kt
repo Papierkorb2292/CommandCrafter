@@ -37,12 +37,12 @@ data class SymbolNode<TKey, TKindInfo>(
     fun offsetSymbolLocationOutput(offset: Position): SymbolNode<TKey, TKindInfo> =
         mapSymbolLocation { offset.offsetBy(it) }
 
-    fun getSymbol(symbolAccess: ImmutableSymbolAccess, filter: SymbolLocationFilter? = null): ImmutableSymbol? =
-        symbolAccess.getSymbolOrNull(type, symbolKey, filter)
-
     fun addMissingSymbolInfoToDiagnostic(diagnosticDataAdapter: DiagnosticDataAdapter) {
         diagnosticDataAdapter.addMissingSymbolInfo(type, symbolKey)
     }
+
+    fun symbolExists(symbolAccess: ImmutableSymbolAccess, filter: SymbolLocationFilter? = null): Boolean =
+        symbolAccess.symbolExists(type, symbolKey, filter)
 
     override fun visitSymbols(visitor: SymbolLocationVisitable.SymbolLocationVisitor) {
         visitor.acceptSymbolLocation(type, symbolKey, kind, locationInfo)
@@ -50,11 +50,11 @@ data class SymbolNode<TKey, TKindInfo>(
 
     fun getActualSyntaxNode(analyzingResourceCreator: AnalyzingResourceCreator): ActualSyntaxNode = object : ActualSyntaxNode {
         override fun getDefinition(cursor: Int) =
-            getSymbol(analyzingResourceCreator.symbols)?.getDefinition(locationInfo.range)
+            analyzingResourceCreator.symbols.querySymbol(type, symbolKey, null) { it.getDefinition(locationInfo.range) }
 
         override fun getHover(cursor: Int): CompletableFuture<Hover>? {
             val languageServer = analyzingResourceCreator.languageServer ?: return null
-            return getSymbol(analyzingResourceCreator.symbols)?.getHover(languageServer)
+            return analyzingResourceCreator.symbols.querySymbol(type, symbolKey, null) { it.getHover(languageServer) }
         }
     }
 

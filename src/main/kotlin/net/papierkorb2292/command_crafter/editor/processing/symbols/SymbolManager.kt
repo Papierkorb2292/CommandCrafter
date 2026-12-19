@@ -1,7 +1,5 @@
 package net.papierkorb2292.command_crafter.editor.processing.symbols
 
-import java.util.stream.Stream
-
 class SymbolManager : ImmutableSymbolAccess {
     private val symbolRegistries: MutableMap<SymbolType<*>, SymbolRegistry<*>> = mutableMapOf()
 
@@ -16,12 +14,12 @@ class SymbolManager : ImmutableSymbolAccess {
     }
 
     @Synchronized
-    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter?): Stream<TKey> =
-        getRegistry(type).getKeys(filter).stream()
+    override fun <TKey> getKeys(type: SymbolType<TKey>, filter: SymbolLocationFilter?): List<TKey> =
+        getRegistry(type).getKeys(filter).toList()
 
     @Synchronized
-    override fun <TKey> getSymbolOrNull(type: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter?): Symbol? =
-        getRegistry(type).getSymbolOrNull(key, filter)
+    override fun <TKey, TResult> querySymbol(type: SymbolType<TKey>, key: TKey, filter: SymbolLocationFilter?, default: TResult, query: (ImmutableSymbol) -> TResult): TResult =
+        getRegistry(type).getSymbolOrNull(key, filter)?.let { query(it) } ?: default
 
     /**
      * Adds all files that declare or reference a symbol to [dirtySet]
@@ -29,7 +27,7 @@ class SymbolManager : ImmutableSymbolAccess {
     @Synchronized
     fun <TKey> markRelatedFilesDirty(type: SymbolType<TKey>, key: TKey, dirtySet: MutableSet<String>, filter: SymbolLocationFilter?) {
         // Don't pass filter here, since we have to check it afterward anyway
-        val symbol = getSymbolOrNull(type, key, null) ?: return
+        val symbol = getRegistry(type).getSymbolOrNull(key, null) ?: return
         if(filter == null) {
             dirtySet += symbol.declarations.workspaceLocations.keys
             dirtySet += symbol.references.workspaceLocations.keys
