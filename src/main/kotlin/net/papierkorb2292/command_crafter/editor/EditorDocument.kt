@@ -24,8 +24,6 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
     private var currentAnalyzer: RunningAnalyzer? = null
     val runningAnalyzers = mutableSetOf<RunningAnalyzer>()
     var documentVersion = 0
-    // The last analyzer for which diagnostics were sent to VSCode. Used to recompute diagnostics after workspace changes.
-    var syncedDiagnosticsAnalyzer: RunningAnalyzer? = null
     var persistentAnalyzerData: Any? = null
     var workspacePackInfo: WorkspacePackInfo? = null
         private set
@@ -226,13 +224,6 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
 
     private fun updateAnalyzeHandler() {
         analyzeHandler = MinecraftLanguageServer.analyzers.firstOrNull { it.canHandle(this) }
-    }
-
-    @Synchronized
-    fun offerSyncedDiagnosticsAnalyzer(analyzer: RunningAnalyzer) {
-        val currentAnalyzer = syncedDiagnosticsAnalyzer
-        if(currentAnalyzer == null || analyzer.documentVersion >= currentAnalyzer.documentVersion)
-            syncedDiagnosticsAnalyzer = analyzer
     }
 
     class RunningAnalyzer(val result: CompletableFuture<AnalyzingResult>, val combinedSymbols: ImmutableSymbolAccess, val documentVersion: Int, var dependents: Int, var softCancelled: Boolean) {

@@ -440,7 +440,6 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                                 it.diagnostics + analyzer.combinedSymbols.markUnknownSymbols(it)
                             else
                                 it.diagnostics
-                        file.offerSyncedDiagnosticsAnalyzer(analyzer)
                         fillDiagnosticsSource(fullDiagnostics)
                         DocumentDiagnosticReport(RelatedFullDocumentDiagnosticReport(fullDiagnostics))
                     }
