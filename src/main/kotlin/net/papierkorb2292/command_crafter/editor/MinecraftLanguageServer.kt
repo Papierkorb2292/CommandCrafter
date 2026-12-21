@@ -194,8 +194,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                 continue
             anyMatched = true
 
-            file.stopAnalyzing()
-            file.persistentAnalyzerData = null // Make sure all data is properly regenerated
+            file.stopAnalyzing(clearCache = true)
             file.startAnalyzingFile(this)
         }
         //TODO: Analyze workspace files too (and call update callbacks)

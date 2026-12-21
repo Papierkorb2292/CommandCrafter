@@ -24,7 +24,8 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
     private var currentAnalyzer: RunningAnalyzer? = null
     val runningAnalyzers = mutableSetOf<RunningAnalyzer>()
     var documentVersion = 0
-    var persistentAnalyzerData: Any? = null
+    var persistentAnalyzerData: PersistentAnalyzerData = PersistentAnalyzerData(null, -1)
+        private set
     var workspacePackInfo: WorkspacePackInfo? = null
         private set
     var typedId: WorkspacePackInfo.TypedId? = null
@@ -173,15 +174,30 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
 
         val fileSymbols = SymbolManager()
         val combinedSymbols = OpenFileSymbolAccess(uri, languageServer.symbolManager, fileSymbols)
+        // Copy relevant data to DocumentView to prevent race conditions
+        val documentView = DocumentView(
+            uri,
+            createFileMappingInfo(),
+            combinedSymbols,
+            workspacePackInfo,
+            typedId,
+            documentVersion,
+            persistentAnalyzerData.data
+        )
         val completableFuture = CompletableFuture<AnalyzingResult>()
-        analyzerExecutor.submit {
-            val result = analyzeHandler.analyze(this, languageServer, combinedSymbols, StopInfo(completableFuture, null))
-            fileSymbols.bind(uri, result)
-            completableFuture.complete(result)
-        }
-        val newAnalyzer = RunningAnalyzer(completableFuture, combinedSymbols, documentVersion, 0, false)
+        val newAnalyzer = RunningAnalyzer(completableFuture, combinedSymbols, true, 0, false)
         currentAnalyzer = newAnalyzer
         runningAnalyzers += newAnalyzer
+        analyzerExecutor.submit {
+            val result = analyzeHandler.analyze(documentView, languageServer, StopInfo(completableFuture, null))
+            fileSymbols.bind(uri, result)
+            synchronized(this) {
+                if(newAnalyzer.shouldUpdateCache && documentView.documentVersion > persistentAnalyzerData.documentVersion) {
+                    persistentAnalyzerData = PersistentAnalyzerData(documentView.persistentAnalyzerData, documentView.documentVersion)
+                }
+            }
+            completableFuture.complete(result)
+        }
         completableFuture.thenRun {
             synchronized(this) {
                 runningAnalyzers -= newAnalyzer
@@ -191,11 +207,17 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
     }
 
     @Synchronized
-    fun stopAnalyzing(forceCancel: Boolean = false) {
+    fun stopAnalyzing(forceCancel: Boolean = false, clearCache: Boolean = false) {
         runningAnalyzers.forEach {
             it.softCancelled = true
             if(forceCancel || it.dependents == 0)
                 it.result.cancel(true)
+        }
+        if(clearCache) {
+            persistentAnalyzerData = PersistentAnalyzerData(null, -1)
+            runningAnalyzers.forEach {
+                it.shouldUpdateCache = false
+            }
         }
         runningAnalyzers.clear()
         currentAnalyzer = null
@@ -226,7 +248,19 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
         analyzeHandler = MinecraftLanguageServer.analyzers.firstOrNull { it.canHandle(this) }
     }
 
-    class RunningAnalyzer(val result: CompletableFuture<AnalyzingResult>, val combinedSymbols: ImmutableSymbolAccess, val documentVersion: Int, var dependents: Int, var softCancelled: Boolean) {
+    data class PersistentAnalyzerData(val data: Any?, val documentVersion: Int)
+
+    class DocumentView(
+        val uri: String,
+        val mappingInfo: FileMappingInfo,
+        val documentSymbolAccess: ImmutableSymbolAccess,
+        val workspacePackInfo: WorkspacePackInfo?,
+        val typedId: WorkspacePackInfo.TypedId?,
+        val documentVersion: Int,
+        var persistentAnalyzerData: Any? = null
+    )
+
+    class RunningAnalyzer(val result: CompletableFuture<AnalyzingResult>, val combinedSymbols: ImmutableSymbolAccess, var shouldUpdateCache: Boolean, var dependents: Int, var softCancelled: Boolean) {
         fun onNewDependent() {
             dependents++
         }

@@ -17,7 +17,6 @@ import net.papierkorb2292.command_crafter.editor.processing.StopInfo
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.forNeverGetter
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.helper.FileAnalyseHandler
-import net.papierkorb2292.command_crafter.editor.processing.symbols.ImmutableSymbolAccess
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolAnalyzeMode
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolFileInfo
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
@@ -34,9 +33,8 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
     override fun canHandle(file: EditorDocument) = file.parsedUri.path.endsWith(".json")
 
     override fun analyze(
-        file: EditorDocument,
+        file: EditorDocument.DocumentView,
         languageServer: MinecraftLanguageServer,
-        documentSymbolAccess: ImmutableSymbolAccess,
         stopInfo: StopInfo?
     ): AnalyzingResult {
         val contentTypeFilePath = packContentFileType.contentTypePath
@@ -48,9 +46,9 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
         } else null
         val analyzingResult = if(tagRegistry != null) {
             ScopedValue.where(CURRENT_TAG_ANALYZING_REGISTRY, tagRegistry).call<_, Nothing> {
-                analyze(file, languageServer, documentSymbolAccess, stopInfo, fileDecoder)
+                analyze(file, languageServer, stopInfo, fileDecoder)
             }
-        } else Companion.analyze(file, languageServer, documentSymbolAccess, stopInfo, fileDecoder)
+        } else Companion.analyze(file, languageServer, stopInfo, fileDecoder)
         return analyzingResult.filterDisabledFeatures(languageServer.featureConfig, listOf(
             JSON_ANALYZER_CONFIG_PATH_PREFIX + analyzerConfigPath,
             JSON_ANALYZER_CONFIG_PATH_PREFIX,
@@ -79,22 +77,20 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
         }
 
         fun analyze(
-            file: EditorDocument,
+            file: EditorDocument.DocumentView,
             languageServer: MinecraftLanguageServer,
-            documentSymbolAccess: ImmutableSymbolAccess,
             stopInfo: StopInfo?,
             fileDecoder: Decoder<*>
         ): AnalyzingResult {
-            val lines = file.stringifyLines()
+            val mappingInfo = file.mappingInfo
             val commandTree = languageServer.minecraftServer.commandTree
-            val mappingInfo = FileMappingInfo(lines)
             val directiveReader = DirectiveStringReader(
                 mappingInfo,
                 AnalyzingResourceCreator(
                     languageServer,
                     file.uri,
                     languageServer.dynamicRegistryManager,
-                    documentSymbolAccess,
+                    file.documentSymbolAccess,
                     CommandCrafter.analyzingSourceProvider(languageServer),
                     commandTree,
                     languageServer.fileResultProcessing,
@@ -111,7 +107,7 @@ class StringRangeTreeJsonResourceAnalyzer(private val packContentFileType: PackC
                     if(result == null) {
                         // No cache hit, parse JSON instead
                         result = AnalyzingResult(mappingInfo, Position())
-                        val concatenatedLines = lines.joinToString("\n")
+                        val concatenatedLines = mappingInfo.lines.joinToString("\n")
                         val reader = StringReader(concatenatedLines)
                         val parsedStringRangeTree = try {
                             StringRangeTreeJsonReader(reader).read(Strictness.LENIENT, true)

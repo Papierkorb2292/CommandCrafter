@@ -6,7 +6,6 @@ import net.papierkorb2292.command_crafter.editor.processing.StopInfo
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.helper.FileAnalyseHandler
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.StringRangeTreeJsonResourceAnalyzer
-import net.papierkorb2292.command_crafter.editor.processing.symbols.ImmutableSymbolAccess
 
 object ScoreboardFileAnalyzer : FileAnalyseHandler {
     private const val ANALYZER_CONFIG_PATH = ".scoreboardStorage"
@@ -16,15 +15,13 @@ object ScoreboardFileAnalyzer : FileAnalyseHandler {
                 && file.parsedUri.path.endsWith(".json")
 
     override fun analyze(
-        file: EditorDocument,
+        file: EditorDocument.DocumentView,
         languageServer: MinecraftLanguageServer,
-        documentSymbolAccess: ImmutableSymbolAccess,
         stopInfo: StopInfo?
     ): AnalyzingResult {
         val analyzingResult = StringRangeTreeJsonResourceAnalyzer.analyze(
             file,
             languageServer,
-            documentSymbolAccess,
             stopInfo,
             ServerScoreboardStorageFileSystem.OBJECTIVE_CODEC
         )

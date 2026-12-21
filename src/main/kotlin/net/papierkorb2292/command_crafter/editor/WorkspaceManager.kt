@@ -109,8 +109,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             anyChanged = true
             file.setWorkspacePackInfo(newPackInfo)
 
-            file.stopAnalyzing()
-            file.persistentAnalyzerData = null
+            file.stopAnalyzing(clearCache = true)
             file.startAnalyzingFile(languageServer)
         }
 

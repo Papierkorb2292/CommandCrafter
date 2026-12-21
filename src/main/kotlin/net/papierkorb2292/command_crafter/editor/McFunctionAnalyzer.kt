@@ -7,7 +7,6 @@ import net.papierkorb2292.command_crafter.editor.processing.StopInfo
 import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.helper.FileAnalyseHandler
 import net.papierkorb2292.command_crafter.editor.processing.string_range_tree.DataObjectDecoding
-import net.papierkorb2292.command_crafter.editor.processing.symbols.ImmutableSymbolAccess
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolAnalyzeMode
 import net.papierkorb2292.command_crafter.editor.processing.symbols.SymbolFileInfo
 import net.papierkorb2292.command_crafter.parser.DirectiveStringReader
@@ -25,21 +24,20 @@ class McFunctionAnalyzer(
     override fun canHandle(file: EditorDocument) = file.parsedUri.path.endsWith(".mcfunction")
 
     override fun analyze(
-        file: EditorDocument,
+        file: EditorDocument.DocumentView,
         languageServer: MinecraftLanguageServer,
-        documentSymbolAccess: ImmutableSymbolAccess,
         stopInfo: StopInfo?,
     ): AnalyzingResult {
         val source = CommandCrafter.analyzingSourceProvider(languageServer)
         val commandTree = languageServer.minecraftServer.commandTree
-        val mappingInfo = file.createFileMappingInfo()
+        val mappingInfo = file.mappingInfo
         val reader = DirectiveStringReader(
             mappingInfo,
             AnalyzingResourceCreator(
                 languageServer,
                 file.uri,
                 languageServer.dynamicRegistryManager,
-                documentSymbolAccess,
+                file.documentSymbolAccess,
                 source,
                 commandTree,
                 languageServer.fileResultProcessing,

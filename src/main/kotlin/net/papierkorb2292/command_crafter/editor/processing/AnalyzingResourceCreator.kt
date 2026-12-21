@@ -97,7 +97,7 @@ class AnalyzingResourceCreator(
         it.suggestionRequestInfo = suggestionRequestInfo?.let { info -> SuggestionRequestInfo(info.absoluteCursor - absoluteStart, info.isServersideSuggestionRequest) }
     }
 
-    fun loadCache(file: EditorDocument, commandTree: AnalyzingCommandTree) {
+    fun loadCache(file: EditorDocument.DocumentView, commandTree: AnalyzingCommandTree) {
         (file.persistentAnalyzerData as? CacheData)?.let { persistentCache ->
             if(persistentCache.usedCommandTree == commandTree) {}
                 previousCache = persistentCache
@@ -105,14 +105,14 @@ class AnalyzingResourceCreator(
         newCache.usedCommandTree = commandTree
     }
 
-    fun storeCacheKeepAnalyzingResult(file: EditorDocument) {
+    fun storeCacheKeepAnalyzingResult(file: EditorDocument.DocumentView) {
         if(!shouldStop()) {
             newCache.analyzingResult = previousCache?.analyzingResult
             file.persistentAnalyzerData = newCache
         }
     }
 
-    fun storeCache(file: EditorDocument, analyzingResult: AnalyzingResult) {
+    fun storeCache(file: EditorDocument.DocumentView, analyzingResult: AnalyzingResult) {
         if(!shouldStop()) {
             newCache.analyzingResult = analyzingResult
             file.persistentAnalyzerData = newCache
