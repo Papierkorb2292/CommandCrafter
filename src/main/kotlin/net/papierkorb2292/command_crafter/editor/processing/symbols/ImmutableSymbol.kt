@@ -12,4 +12,5 @@ interface ImmutableSymbol {
      */
     fun getDefinition(originSelectionRange: Range? = null): CompletableFuture<ActualSyntaxNode.Definition>
     fun getHover(languageServer: MinecraftLanguageServer): CompletableFuture<Hover>?
+    fun getAnyWorkspaceDocInfo(uri: String): SymbolDocInfo?
 }

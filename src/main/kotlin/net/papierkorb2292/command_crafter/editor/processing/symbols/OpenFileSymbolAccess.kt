@@ -58,6 +58,9 @@ class OpenFileSymbolAccess(
 
         override fun getHover(languageServer: MinecraftLanguageServer): CompletableFuture<Hover>? =
             fileSymbol.getHover(languageServer) ?: environmentSymbol.getHover(languageServer)
+
+        override fun getAnyWorkspaceDocInfo(uri: String): SymbolDocInfo? =
+            fileSymbol.getAnyWorkspaceDocInfo(uri) ?: environmentSymbol.getAnyWorkspaceDocInfo(uri)
     }
 
     class OutsideFileLocationFilter(

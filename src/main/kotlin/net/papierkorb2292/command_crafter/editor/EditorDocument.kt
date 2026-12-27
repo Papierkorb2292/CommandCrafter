@@ -159,6 +159,14 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
     }
 
     @Synchronized
+    fun replaceContent(newContent: String) {
+        lines.clear()
+        cachedLineStrings.clear()
+        lines.addAll(linesFromString(newContent))
+        cachedLineStrings.addAll(lines.mapTo(ArrayList(lines.size)) { null })
+    }
+
+    @Synchronized
     fun analyzeFile(languageServer: MinecraftLanguageServer): RunningAnalyzer? {
         val analyzer = startAnalyzingFile(languageServer) ?: return null
         analyzer.onNewDependent()
@@ -175,15 +183,7 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
         val fileSymbols = SymbolManager()
         val combinedSymbols = OpenFileSymbolAccess(uri, languageServer.symbolManager, fileSymbols)
         // Copy relevant data to DocumentView to prevent race conditions
-        val documentView = DocumentView(
-            uri,
-            createFileMappingInfo(),
-            combinedSymbols,
-            workspacePackInfo,
-            typedId,
-            documentVersion,
-            persistentAnalyzerData.data
-        )
+        val documentView = getDocumentView(combinedSymbols)
         val completableFuture = CompletableFuture<AnalyzingResult>()
         val newAnalyzer = RunningAnalyzer(completableFuture, combinedSymbols, true, 0, false)
         currentAnalyzer = newAnalyzer
@@ -205,6 +205,23 @@ class EditorDocument(val uri: String, val lines: MutableList<StringBuilder>) {
         }
         return newAnalyzer
     }
+
+    fun analyzeForWorkspace(languageServer: MinecraftLanguageServer, documentView: DocumentView, stopInfo: StopInfo): AnalyzingResult? {
+        val analyzeHandler = this.analyzeHandler ?: return null
+        return analyzeHandler.analyze(documentView, languageServer, stopInfo)
+    }
+
+    @Synchronized
+    fun getDocumentView(combinedSymbols: ImmutableSymbolAccess) =
+        DocumentView(
+            uri,
+            createFileMappingInfo(),
+            combinedSymbols,
+            workspacePackInfo,
+            typedId,
+            documentVersion,
+            persistentAnalyzerData.data
+        )
 
     @Synchronized
     fun stopAnalyzing(forceCancel: Boolean = false, clearCache: Boolean = false) {

@@ -4,4 +4,5 @@ class SymbolDocInfo(
     var isDeclaredThroughExistenceOfFile: Boolean,
     var documentation: String? = null
 ) {
+    fun copy(): SymbolDocInfo = SymbolDocInfo(isDeclaredThroughExistenceOfFile, documentation)
 }

@@ -42,7 +42,7 @@ class SymbolManager : ImmutableSymbolAccess {
     }
 
     @Synchronized
-    fun bind(uri: String, visitable: SymbolLocationVisitable) {
+    fun bind(uri: String, visitable: SymbolLocationVisitable, dirtySet: MutableSet<String>? = null) {
         visitable.visitSymbols(object : SymbolLocationVisitable.SymbolLocationVisitor {
             override fun <TKey, TKindInfo> acceptSymbolLocation(
                 type: SymbolType<TKey>,
@@ -56,12 +56,15 @@ class SymbolManager : ImmutableSymbolAccess {
                     .workspaceLocations
                     .getOrPut(uri) { mutableListOf() }
                     .add(location)
+
+                if(dirtySet != null)
+                    markRelatedFilesDirty(type, symbolKey, dirtySet, null)
             }
         })
     }
 
     @Synchronized
-    fun unbind(uri: String, visitable: SymbolLocationVisitable) {
+    fun unbind(uri: String, visitable: SymbolLocationVisitable, dirtySet: MutableSet<String>? = null) {
         visitable.visitSymbols(object : SymbolLocationVisitable.SymbolLocationVisitor {
             override fun <TKey, TKindInfo> acceptSymbolLocation(
                 type: SymbolType<TKey>,
@@ -75,6 +78,9 @@ class SymbolManager : ImmutableSymbolAccess {
                     .workspaceLocations
                     .remove(uri)
                 registry.tryRemoveEmptySymbol(symbolKey)
+
+                if(dirtySet != null)
+                    markRelatedFilesDirty(type, symbolKey, dirtySet, null)
             }
         })
     }

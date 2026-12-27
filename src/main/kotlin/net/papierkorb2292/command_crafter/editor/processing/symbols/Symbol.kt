@@ -47,4 +47,7 @@ class Symbol : ImmutableSymbol {
                 languageServer.hoverDocumentation(documentation, workspaceLocation.range)
             }
         }
+
+    override fun getAnyWorkspaceDocInfo(uri: String): SymbolDocInfo? =
+        declarations.workspaceLocations[uri]?.firstOrNull()?.extraInfo?.copy()
 }

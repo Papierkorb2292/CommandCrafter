@@ -197,7 +197,9 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
             file.stopAnalyzing(clearCache = true)
             file.startAnalyzingFile(this)
         }
-        //TODO: Analyze workspace files too (and call update callbacks)
+
+        // Doesn't need to update anyMatched, since workspace diagnostics are automatically updated
+        workspaceManager.analyzeAllWorkspaceFiles(condition)
 
         if(anyMatched)
             client!!.refreshDiagnostics() // Diagnostics have to be pulled again
@@ -317,6 +319,8 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                 openFiles.remove(params.textDocument.uri)?.run {
                     stopAnalyzing(true)
                 }
+                // After a file is closed, go back to showing the workspace diagnostics
+                workspaceManager.markDirtyAndUpdate(params.textDocument.uri)
             }
 
             private val shaderFileTypes = setOf(
@@ -642,9 +646,7 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
             init {
                 workspaceManager.addWorkspaceAnalyzingUpdateCallback {
                     synchronized(this) {
-                        val prevFuture = workspaceUpdateFuture
-                        workspaceUpdateFuture = CompletableFuture()
-                        prevFuture.complete(Unit)
+                        workspaceUpdateFuture.complete(Unit)
                     }
                 }
             }
@@ -652,7 +654,10 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
             @Synchronized
             override fun diagnostic(params: WorkspaceDiagnosticParams): CompletableFuture<WorkspaceDiagnosticReport> {
                 // Even though VSCode can periodically send these requests, we wait for a workspace update so relevant diagnostics can always be sent immediately
-                return workspaceUpdateFuture.thenCompose {
+                val future = workspaceUpdateFuture.thenCompose {
+                    synchronized(this) {
+                        workspaceUpdateFuture = CompletableFuture()
+                    }
                     val report = computeDiagnostics()
                     if(report.items.isEmpty()) {
                         diagnostic(params) // No need to send over an empty report, just wait for the next update
@@ -660,11 +665,17 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
                         CompletableFuture.completedFuture(report)
                     }
                 }
+                return future
             }
 
-            private fun computeDiagnostics() : WorkspaceDiagnosticReport {
-                return WorkspaceDiagnosticReport(emptyList())
-            }
+            private fun computeDiagnostics() : WorkspaceDiagnosticReport =
+                synchronized(workspaceManager) { // So we don't have to synchronize for each file individually
+                    synchronized(symbolManager) {
+                        WorkspaceDiagnosticReport(workspaceManager.fetchAndClearDirtyWorkspaceFiles().map { uri ->
+                            WorkspaceDocumentDiagnosticReport(workspaceManager.getDiagnosticsForFile(uri))
+                        })
+                    }
+                }
         }
     }
 

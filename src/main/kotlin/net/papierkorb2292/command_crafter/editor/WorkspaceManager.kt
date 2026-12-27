@@ -2,14 +2,18 @@ package net.papierkorb2292.command_crafter.editor
 
 import it.unimi.dsi.fastutil.objects.Object2IntMap
 import it.unimi.dsi.fastutil.objects.Object2IntOpenHashMap
+import net.minecraft.util.Util
 import net.papierkorb2292.command_crafter.CommandCrafter
 import net.papierkorb2292.command_crafter.editor.files.FileStat
 import net.papierkorb2292.command_crafter.editor.files.FileType
 import net.papierkorb2292.command_crafter.editor.processing.PackContentFileType
+import net.papierkorb2292.command_crafter.editor.processing.StopInfo
+import net.papierkorb2292.command_crafter.editor.processing.helper.AnalyzingResult
 import net.papierkorb2292.command_crafter.editor.processing.symbols.*
 import net.papierkorb2292.command_crafter.helper.DaemonThreadFactory
 import net.papierkorb2292.command_crafter.helper.TrackingThreadFactory
 import org.eclipse.lsp4j.FileChangeType
+import org.eclipse.lsp4j.WorkspaceFullDocumentDiagnosticReport
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -21,7 +25,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
 
     private val trackingThreadFactory = TrackingThreadFactory(processingThreadFactory)
 
-    private val workspaceFiles: MutableMap<String, EditorDocument> = HashMap()
+    private val workspaceFiles: MutableMap<String, WorkspaceFileAnalyzeInfo> = HashMap()
     private val workspacePackInfos: MutableMap<String, WorkspacePackInfo> = HashMap()
     private val workspacePackFolderNames: Object2IntMap<Pair<String, PackContentFileType.PackType>> = Object2IntOpenHashMap()
     private val workspaceAnalyzingUpdateCallbacks = mutableListOf<() -> Unit>()
@@ -46,12 +50,14 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
 
     fun scanWorkspaceForPacks() {
         val fileAccess = languageServer.getFileAccess() ?: return
+        val startTime = Util.getMillis()
         addAnalyzingFuture(fileAccess.findFiles("**/pack.mcmeta").thenComposeAsync({ packMetaFiles ->
             val futures = packMetaFiles.map { packMetaFile ->
                 addWorkspacePackInfo(EditorURI.parseURI(packMetaFile))
             }
             CompletableFuture.allOf(*futures.toTypedArray())
         }, processingExecutor).thenRun {
+            CommandCrafter.LOGGER.debug("Finished workspace scan in ${Util.getMillis() - startTime} ms")
             finishedWorkspaceScan = true
         })
     }
@@ -96,6 +102,14 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             runUpdateCallbacks()
         } else if(changeType == FileChangeType.Created && createdStats!!.type.hasFlag(FileType.FILE)) {
             addAnalyzingFuture(startTrackingWorkspaceFile(uri, parsedUri))
+        } else if(changeType == FileChangeType.Changed && createdStats!!.type.hasFlag(FileType.FILE)) {
+            val info = workspaceFiles[uri]
+            if(info != null) {
+                addAnalyzingFuture(languageServer.getFileContent(uri).thenComposeAsync { content ->
+                    info.document.replaceContent(content)
+                    analyzeContent(info)
+                })
+            }
         }
     }
 
@@ -116,9 +130,9 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         val updateFutures = mutableListOf<CompletableFuture<*>>();
         val workspaceFilesIt = workspaceFiles.iterator()
         while(workspaceFilesIt.hasNext()) {
-            val (uri, file) = workspaceFilesIt.next()
-            val prevPackInfo = file.workspacePackInfo
-            val newPackInfo = findDatapackForUri(file.parsedUri)
+            val (uri, info) = workspaceFilesIt.next()
+            val prevPackInfo = info.document.workspacePackInfo
+            val newPackInfo = findDatapackForUri(info.document.parsedUri)
             if(prevPackInfo == newPackInfo)
                 continue
 
@@ -130,14 +144,14 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                 continue
             }
 
-            file.setWorkspacePackInfo(newPackInfo)
+            info.document.setWorkspacePackInfo(newPackInfo)
 
-            if(file.typedId == null) {
+            if(info.document.typedId == null) {
                 workspaceFilesIt.remove()
                 continue
             }
 
-            updateFutures += startTrackingWorkspaceFile(uri, file.parsedUri, useExistingFile = true)
+            updateFutures += startTrackingWorkspaceFile(uri, info.document.parsedUri, useExistingFile = true)
         }
 
         if(anyChanged) {
@@ -151,10 +165,10 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     // Should only be called from the processing executor
     private fun startTrackingWorkspaceFile(uri: String, parsedUri: EditorURI = EditorURI.parseURI(uri), useExistingFile: Boolean = false): CompletableFuture<Void> {
         trackingThreadFactory.assertCurrentThread()
-        val document: EditorDocument
+        val info: WorkspaceFileAnalyzeInfo
         if(!useExistingFile) {
             val filePackInfo = findDatapackForUri(parsedUri) ?: return CompletableFuture.completedFuture(null)
-            document = EditorDocument(uri, mutableListOf()).apply {
+            val document = EditorDocument(uri, mutableListOf()).apply {
                 setWorkspacePackInfo(filePackInfo)
             }
             val symbolInfo = MinecraftLanguageServer.fileSymbolInfos[document.typedId?.type] ?: return CompletableFuture.completedFuture(null)
@@ -162,11 +176,13 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             if(symbolInfo.fileExtension != fileExtension)
                 return CompletableFuture.completedFuture(null)
 
-            workspaceFiles[uri] = document
+            info = WorkspaceFileAnalyzeInfo(document)
+            workspaceFiles[uri] = info
         } else {
-            document = workspaceFiles[uri]!!
+            info = workspaceFiles[uri]!!
         }
 
+        val document = info.document
         val filePackInfo = document.workspacePackInfo!!
         val (id, type) = document.typedId!!
         val symbolInfo = MinecraftLanguageServer.fileSymbolInfos[type]!!
@@ -185,60 +201,134 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         if(symbolInfo.analyzeMode == SymbolAnalyzeMode.NoAnalyzer)
             return CompletableFuture.completedFuture(null)
 
-        fun analyzeContent(): CompletableFuture<Void> {
-            // TODO: Analyze
-            if(symbolInfo.analyzeMode == SymbolAnalyzeMode.AnalyzerWithDocumentation) {
-                // TODO: Add symbol again later if analyzer provides documentation, but only if analyzer wasn't cancelled (file was deleted, packs changed, etc.)
-            }
-            return CompletableFuture.completedFuture(null)
-        }
-
         if(useExistingFile) {
-            return analyzeContent()
+            return analyzeContent(info)
         }
 
         return languageServer.getFileContent(uri).thenComposeAsync({ content ->
-            val currentDocument = workspaceFiles[uri]
+            val currentDocument = workspaceFiles[uri]?.document
             if(currentDocument == null || currentDocument.workspacePackInfo != filePackInfo)
                 return@thenComposeAsync CompletableFuture.completedFuture(null)
             val fullDocument = EditorDocument.fromString(uri, content)
-            // TODO: Set document version
             fullDocument.setWorkspacePackInfo(filePackInfo)
-            workspaceFiles[uri] = fullDocument
-            analyzeContent()
+            val info = WorkspaceFileAnalyzeInfo(fullDocument)
+            workspaceFiles[uri] = info
+            analyzeContent(info)
         }, processingExecutor)
     }
 
     // Should only be called from the processing executor
+    private fun analyzeContent(info: WorkspaceFileAnalyzeInfo): CompletableFuture<Void> {
+        trackingThreadFactory.assertCurrentThread()
+        val documentView = info.document.getDocumentView(languageServer.symbolManager)
+        val uri = info.document.uri
+        val (id, type) = info.document.typedId!!
+        val symbolInfo = MinecraftLanguageServer.fileSymbolInfos[type]!!
+        // Synchronized to not modify the info from multiple threads at the same time. Make sure that any running analyzer can't change anything after it has been canceled
+        // It would be possible to synchronize on the info object itself, but in other places we have to synchronize on 'this' anyway
+        synchronized(this) {
+            info.runningAnalyzer?.cancel(true)
+            info.document.documentVersion++ // Increment version in case there were any changes to the document
+            // Use a separate future for cancellation, such that the returned future can be completed successfully if the task was canceled, instead of cascading the cancellation through all allOf futures.
+            val cancellableFuture = CompletableFuture<Void>()
+            val completableFuture = CompletableFuture<Void>()
+            info.runningAnalyzer = cancellableFuture
+            val docInfo = languageServer.symbolManager.querySymbol(type, id, null, null) { symbol ->
+                symbol.getAnyWorkspaceDocInfo(uri) // Returns a mutable copy
+            } ?: throw IllegalArgumentException("Couldn't find symbol of file in analyzeContent")
+
+            MinecraftLanguageServer.workspaceAnalyzingScheduler.schedule({ timer ->
+                val startTime = Util.getMillis()
+                val stopInfo = StopInfo(cancellableFuture, timer)
+                val result = info.document.analyzeForWorkspace(languageServer, documentView, stopInfo)
+                val wasSlow = timer.wasSlow()
+                synchronized(this) { // To access info and to modify dirtyWorkspaceFiles later
+                    val interrupted = timer.shouldStop()
+                    if(interrupted)
+                        return@schedule false
+
+                    // Discard analyzing result if the task was canceled
+                    if(!cancellableFuture.isDone) {
+                        info.isKnownSlow = wasSlow
+
+                        // Manually synchronize on the symbol manager, to unbind and bind the result atomically (so there is no point at which the file's symbols are missing)
+                        synchronized(languageServer.symbolManager) {
+                            info.boundResult?.let {
+                                languageServer.symbolManager.unbind(uri, it, dirtyWorkspaceFiles)
+                            }
+                            if(result != null)
+                                languageServer.symbolManager.bind(uri, result, dirtyWorkspaceFiles)
+                            info.boundResult = result
+
+                            // Add doc info
+                            if(symbolInfo.analyzeMode == SymbolAnalyzeMode.AnalyzerWithDocumentation) {
+                                languageServer.symbolManager.modifyRegistry(type) { registry ->
+                                    val symbol = registry.getSymbolOrNull(id)
+                                        ?: throw IllegalArgumentException("Couldn't find symbol of file when updating doc info in analyzeContent")
+                                    // Should be the only workspace declaration of this symbol through this uri
+                                    symbol.declarations.workspaceLocations[uri]!![0].extraInfo = docInfo
+                                }
+                            }
+                        }
+                        dirtyWorkspaceFiles += uri
+                        CommandCrafter.LOGGER.info("Finished analyzing workspace file $uri in ${Util.getMillis() - startTime} ms (slow: $wasSlow)")
+                    }
+                    completableFuture.complete(null) // Complete regardless of whether analyzing was finished or canceled. So if this file is analyzed as part of a batch, the batch can succeed and trigger its callbacks
+                    true
+                }
+            }, info.isKnownSlow)
+            return completableFuture
+        }
+    }
+
+    // Should only be called from the processing executor
+    @Synchronized // To access analyze info and modify dirtyWorkspaceFiles
     private fun stopTrackingWorkspaceFile(uri: String, removeEntry: Boolean) {
         trackingThreadFactory.assertCurrentThread()
-        val file = if(removeEntry) workspaceFiles.remove(uri) else workspaceFiles[uri]
-        val typedId = file?.typedId
+        val info = if(removeEntry) workspaceFiles.remove(uri) else workspaceFiles[uri]
+        val typedId = info?.document?.typedId
         if(typedId != null) {
-            languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
-                registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(uri)
-                markRelatedFilesDirty(typedId.type, typedId.id, null)
-                registry.tryRemoveEmptySymbol(typedId.id)
+            info.runningAnalyzer?.cancel(true)
+            synchronized(languageServer.symbolManager) {
+                info.boundResult?.let {
+                    languageServer.symbolManager.unbind(uri, it, dirtyWorkspaceFiles)
+                }
+                info.boundResult = null
+                languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
+                    registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(uri)
+                    markRelatedFilesDirty(typedId.type, typedId.id, null)
+                    registry.tryRemoveEmptySymbol(typedId.id)
+                }
             }
         }
+        dirtyWorkspaceFiles += uri // Mark as dirty so any diagnostics from this file can be removed
     }
 
 
     // Should only be called from the processing executor
+    @Synchronized // To access analyze info and modify dirtyWorkspaceFiles
     private fun stopTrackingWorkspaceFolder(uri: String) {
         trackingThreadFactory.assertCurrentThread()
         val iterator = workspaceFiles.iterator()
         while(iterator.hasNext()) {
-            val (fileUri, file) = iterator.next()
+            val (fileUri, info) = iterator.next()
             if(fileUri.startsWith(uri)) {
-                val typedId = file.typedId
+                val typedId = info.document.typedId
                 if(typedId != null) {
-                    languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
-                        registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(fileUri)
-                        markRelatedFilesDirty(typedId.type, typedId.id, null)
-                        registry.tryRemoveEmptySymbol(typedId.id)
+                    info.runningAnalyzer?.cancel(true)
+                    synchronized(languageServer.symbolManager) {
+                        info.boundResult?.let {
+                            languageServer.symbolManager.unbind(fileUri, it, dirtyWorkspaceFiles)
+                        }
+                        info.boundResult = null
+                        languageServer.symbolManager.modifyRegistry(typedId.type) { registry ->
+                            registry.getSymbolOrNull(typedId.id)?.declarations?.removeWorkspaceLocation(fileUri)
+                            markRelatedFilesDirty(typedId.type, typedId.id, null)
+                            registry.tryRemoveEmptySymbol(typedId.id)
+                        }
                     }
                 }
+                dirtyWorkspaceFiles += fileUri // Mark as dirty so any diagnostics from this file can be removed
                 iterator.remove()
             }
         }
@@ -260,13 +350,13 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             val files = fileAccess.findFilesRelative(FindFilesRelativeParams(newPackInfo.baseUri.toString(), "**")).get()
 
             for(uri in files) {
-                val existingFile = workspaceFiles[uri]
-                if(existingFile != null) {
-                    val newFilePackInfo = findDatapackForUri(existingFile.parsedUri)
+                val existingInfo = workspaceFiles[uri]
+                if(existingInfo != null) {
+                    val newFilePackInfo = findDatapackForUri(existingInfo.document.parsedUri)
                     if(newFilePackInfo == newPackInfo) {
                         stopTrackingWorkspaceFile(uri, false)
-                        existingFile.setWorkspacePackInfo(newPackInfo)
-                        fileFutures += startTrackingWorkspaceFile(uri, existingFile.parsedUri, true)
+                        existingInfo.document.setWorkspacePackInfo(newPackInfo)
+                        fileFutures += startTrackingWorkspaceFile(uri, existingInfo.document.parsedUri, true)
                     }
                 } else {
                     fileFutures += startTrackingWorkspaceFile(uri)
@@ -304,6 +394,23 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         languageServer.analyzeAllFiles { file -> file.workspacePackInfo == pack }
     }
 
+    fun analyzeAllWorkspaceFiles(condition: ((EditorDocument) -> Boolean) = { true }) {
+        val futures = mutableListOf<CompletableFuture<*>>()
+        for(info in workspaceFiles.values) {
+            if(!condition(info.document)) continue
+            futures += analyzeContent(info)
+        }
+        addAnalyzingFuture(CompletableFuture.allOf(*futures.toTypedArray()))
+    }
+
+    @Synchronized
+    fun getDiagnosticsForFile(uri: String): WorkspaceFullDocumentDiagnosticReport {
+        val info = workspaceFiles[uri] ?: return WorkspaceFullDocumentDiagnosticReport(emptyList(), uri, null)
+        val result = info.boundResult ?: return WorkspaceFullDocumentDiagnosticReport(emptyList(), uri, null)
+        val diagnostics = languageServer.symbolManager.markUnknownSymbols(result)
+        return WorkspaceFullDocumentDiagnosticReport(diagnostics, uri, null)
+    }
+
     /**
      * Registers a callback that will be called whenever a change to the workspace finishes processing
      */
@@ -334,4 +441,17 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         dirtyWorkspaceFiles = mutableSetOf()
         return dirtyFiles
     }
+
+    @Synchronized
+    fun markDirtyAndUpdate(uri: String) {
+        dirtyWorkspaceFiles += uri
+        runUpdateCallbacks()
+    }
+
+    class WorkspaceFileAnalyzeInfo(
+        val document: EditorDocument,
+        var runningAnalyzer: CompletableFuture<*>? = null,
+        var boundResult: AnalyzingResult? = null,
+        var isKnownSlow: Boolean = false,
+    )
 }
