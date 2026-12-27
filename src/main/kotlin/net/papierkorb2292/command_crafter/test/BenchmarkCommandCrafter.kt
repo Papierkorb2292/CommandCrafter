@@ -20,6 +20,7 @@ import net.papierkorb2292.command_crafter.parser.LanguageManager.parseToCommands
 import net.papierkorb2292.command_crafter.parser.ParsedResourceCreator
 import net.papierkorb2292.command_crafter.parser.ParsedResourceCreator.ResourceStackInfo
 import net.papierkorb2292.command_crafter.parser.helper.FileSourceContainer
+import net.papierkorb2292.command_crafter.test.TestCommandCrafter.buildCommandReader
 import java.nio.file.Path
 import java.util.*
 import kotlin.math.sqrt
@@ -68,7 +69,7 @@ object BenchmarkCommandCrafter {
         context.succeed()
     }
 
-    @GameTest
+    //@GameTest
     fun benchmarkDebuggerStandby(context: GameTestHelper) {
         val markers = context.spawn(EntityTypes.MARKER, Vec3.ZERO, 1000)
         markers.forEach { marker -> marker.addTag("debuggerTest") }
@@ -86,6 +87,16 @@ object BenchmarkCommandCrafter {
         }
 
         markers.forEach(context::kill)
+        context.succeed()
+    }
+
+    //@GameTest
+    fun benchmarkEntityNbtAnalyzing(context: GameTestHelper) {
+        val lines = listOf("data modify entity @s[nbt=!{text_opacity:255}] text_opacity set value 255")
+        val reader = buildCommandReader(context, lines)
+        benchmark("Test Entity NBT Analyzing", 10, 10) {
+            TestCommandCrafter.analyseCommand(context, reader.copy(true))
+        }
         context.succeed()
     }
 
