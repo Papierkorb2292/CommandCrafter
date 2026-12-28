@@ -273,8 +273,6 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                         dirtyWorkspaceFiles += uri
                         CommandCrafter.LOGGER.info("Finished analyzing workspace file $uri in ${Util.getMillis() - startTime} ms (slow: $wasSlow)")
                     }
-                    completableFuture.complete(null) // Complete regardless of whether analyzing was finished or canceled. So if this file is analyzed as part of a batch, the batch can succeed and trigger its callbacks
-                    true
                 }
             }, info.isKnownSlow)
             return completableFuture
