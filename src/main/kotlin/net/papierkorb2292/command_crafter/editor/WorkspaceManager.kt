@@ -25,10 +25,12 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
 
     private val trackingThreadFactory = TrackingThreadFactory(processingThreadFactory)
 
+    // File infos should only be modified with a lock on 'this'. Note that 'this' should be locked before locking the symbol manager, to avoid deadlocks.
     private val workspaceFiles: MutableMap<String, WorkspaceFileAnalyzeInfo> = HashMap()
     private val workspacePackInfos: MutableMap<String, WorkspacePackInfo> = HashMap()
     private val workspacePackFolderNames: Object2IntMap<Pair<String, PackContentFileType.PackType>> = Object2IntOpenHashMap()
     private val workspaceAnalyzingUpdateCallbacks = mutableListOf<() -> Unit>()
+    // Should only be modified with a lock on 'this'. Note that 'this' should be locked before locking the symbol manager, to avoid deadlocks.
     private var dirtyWorkspaceFiles = mutableSetOf<String>()
 
     val processingExecutor: ExecutorService = Executors.newSingleThreadExecutor(trackingThreadFactory)
@@ -188,14 +190,16 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         val symbolInfo = MinecraftLanguageServer.fileSymbolInfos[type]!!
 
         val position = org.eclipse.lsp4j.Position()
-        languageServer.symbolManager.modifyRegistry(type) { registry ->
-            val locations = registry.getOrCreateSymbol(id).declarations.workspaceLocations
-            locations[uri] = mutableListOf(SymbolLocationMap.SymbolLocation(
-                org.eclipse.lsp4j.Range(position, position),
-                null,
-                SymbolDocInfo(true)
-            ))
-            markRelatedFilesDirty(type, id, null) // Includes newly tracked file, since it could be referencing itself and might have already been analyzed.
+        synchronized(this) { // Acquire lock on 'this' first to modify dirtyWorkspaceFiles
+            languageServer.symbolManager.modifyRegistry(type) { registry ->
+                val locations = registry.getOrCreateSymbol(id).declarations.workspaceLocations
+                locations[uri] = mutableListOf(SymbolLocationMap.SymbolLocation(
+                    org.eclipse.lsp4j.Range(position, position),
+                    null,
+                    SymbolDocInfo(true)
+                ))
+                markRelatedFilesDirty(type, id, null) // Includes newly tracked file, since it could be referencing itself and might have already been analyzed.
+            }
         }
 
         if(symbolInfo.analyzeMode == SymbolAnalyzeMode.NoAnalyzer)
@@ -274,6 +278,8 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                         CommandCrafter.LOGGER.info("Finished analyzing workspace file $uri in ${Util.getMillis() - startTime} ms (slow: $wasSlow)")
                     }
                 }
+                completableFuture.complete(null) // Complete regardless of whether analyzing was finished or canceled. So if this file is analyzed as part of a batch, the batch can succeed and trigger its callbacks
+                true
             }, info.isKnownSlow)
             return completableFuture
         }
@@ -405,7 +411,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     fun getDiagnosticsForFile(uri: String): WorkspaceFullDocumentDiagnosticReport {
         val info = workspaceFiles[uri] ?: return WorkspaceFullDocumentDiagnosticReport(emptyList(), uri, null)
         val result = info.boundResult ?: return WorkspaceFullDocumentDiagnosticReport(emptyList(), uri, null)
-        val diagnostics = languageServer.symbolManager.markUnknownSymbols(result)
+        val diagnostics = result.diagnostics + languageServer.symbolManager.markUnknownSymbols(result)
         return WorkspaceFullDocumentDiagnosticReport(diagnostics, uri, null)
     }
 
