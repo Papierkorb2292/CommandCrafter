@@ -7,6 +7,7 @@ import net.papierkorb2292.command_crafter.CommandCrafter
 import net.papierkorb2292.command_crafter.editor.*
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EditorDebugConnection
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider
+import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider.Companion.catchUnexpectedError
 import net.papierkorb2292.command_crafter.editor.debugger.helper.MinecraftStackFrame
 import net.papierkorb2292.command_crafter.editor.debugger.server.ServerDebugManager.Companion.INITIAL_SOURCE_REFERENCE
 import net.papierkorb2292.command_crafter.editor.debugger.server.breakpoints.ServerBreakpoint
@@ -355,7 +356,7 @@ class MinecraftDebuggerServer(private var minecraftServer: MinecraftServerConnec
         val provider = debugPauseActions?.evaluationProvider
             ?: minecraftServer.debugService?.getEvaluationProvider(editorDebugConnection)
             ?: EvaluationProvider.DUMMY
-        return provider.evaluate(args).thenCompose { result ->
+        return provider.catchUnexpectedError().evaluate(args).thenCompose { result ->
             (result ?: EvaluationProvider.createError("No evaluation result")).toFuture()
         }
     }
