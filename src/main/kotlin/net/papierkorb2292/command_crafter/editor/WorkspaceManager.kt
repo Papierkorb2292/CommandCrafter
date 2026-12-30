@@ -107,10 +107,10 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
         } else if(changeType == FileChangeType.Changed) {
             val info = workspaceFiles[uri]
             if(info != null) {
-                addAnalyzingFuture(languageServer.getFileContent(uri).thenComposeAsync { content ->
+                addAnalyzingFuture(languageServer.getFileContent(uri).thenComposeAsync({ content ->
                     info.document.replaceContent(content)
                     analyzeContent(info)
-                })
+                }, processingExecutor))
             }
         }
     }
@@ -399,12 +399,17 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     }
 
     fun analyzeAllWorkspaceFiles(condition: ((EditorDocument) -> Boolean) = { true }) {
-        val futures = mutableListOf<CompletableFuture<*>>()
-        for(info in workspaceFiles.values) {
-            if(!condition(info.document)) continue
-            futures += analyzeContent(info)
+        processingExecutor.submit {
+            val startTime = Util.getMillis()
+            val futures = mutableListOf<CompletableFuture<*>>()
+            for(info in workspaceFiles.values) {
+                if(!condition(info.document)) continue
+                futures += analyzeContent(info)
+            }
+            addAnalyzingFuture(CompletableFuture.allOf(*futures.toTypedArray()).thenRun {
+                CommandCrafter.LOGGER.debug("Finished analyze all workspace files in ${Util.getMillis() - startTime} ms")
+            })
         }
-        addAnalyzingFuture(CompletableFuture.allOf(*futures.toTypedArray()))
     }
 
     @Synchronized
