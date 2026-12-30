@@ -35,7 +35,6 @@ import net.minecraft.world.scores.ScoreHolder
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EditorDebugConnection
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider.Companion.withAlternativeForNull
-import net.papierkorb2292.command_crafter.editor.debugger.helper.HoverCursorContainer
 import net.papierkorb2292.command_crafter.editor.debugger.variables.*
 import net.papierkorb2292.command_crafter.mixin.editor.CommandBoxAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.CommandNodeAccessor
@@ -59,6 +58,8 @@ fun interface NodeEvaluator {
     ): EvaluationProvider
 
     companion object {
+        val NBT_PATH_HOVER_POSITION = ScopedValue.newInstance<Int>()
+
         // Specified separately instead of in one dispatcher to better handle ambiguity
         private val evaluationParsers = listOf<EvaluationParser>(
             EvaluationParser({
@@ -158,7 +159,7 @@ fun interface NodeEvaluator {
                     Vec3Argument::class.java
                 )
             ) ?: return emptyList()
-            return when(argument.type) {
+            return when(SerializableArgument.unwrapOrThrow(argument.type)) {
                 is EntityArgument -> {
                     EntityArgument.getOptionalEntities(context, argument.name).toList()
                 }
@@ -193,7 +194,7 @@ fun interface NodeEvaluator {
                     IdentifierArgument::class.java
                 )
             ) ?: return null
-            return when(argument.type) {
+            return when(SerializableArgument.unwrapOrThrow(argument.type)) {
                 is EntityArgument -> {
                     EntityDataAccessor.PROVIDER.create(argument.name).access(context)
                 }
@@ -383,9 +384,9 @@ fun interface NodeEvaluator {
                             // VSCode includes leading '.' when determining the range for hover, so skip it here
                             if(mappedCursor in context.input.indices && context.input[mappedCursor] == '.')
                                 mappedCursor++
-                            @Suppress("KotlinConstantConditions")
-                            (argumentParser as HoverCursorContainer).`command_crafter$setHoverCursor`(mappedCursor - range.start)
-                            val nbtPath = argumentParser.parse(StringReader(range.get(context.input)))
+                            val nbtPath = ScopedValue.where(NBT_PATH_HOVER_POSITION, mappedCursor).call<_, RuntimeException> {
+                                argumentParser.parse(StringReader(range.get(context.input)))
+                            }
                             val dataAccessor = getDataAccessorFromContext(argumentName, context)
                                 ?: return CompletableFuture.completedFuture(null)
                             val data = dataAccessor.data
