@@ -61,6 +61,16 @@ interface EvaluationProvider {
             }
         }
 
+        fun EvaluationProvider.catchUnexpectedError(): EvaluationProvider {
+            return object : EvaluationProvider {
+                override fun evaluate(args: EvaluateArguments): CompletableFuture<EvaluationResult?> {
+                    return this@catchUnexpectedError.evaluate(args).exceptionally { throwable ->
+                        createError("Unexpected error occurred during evaluation: ${throwable.message}")
+                    }
+                }
+            }
+        }
+
         fun delegating(provider: (EvaluateArguments) -> EvaluationProvider?) = object : EvaluationProvider {
             override fun evaluate(args: EvaluateArguments): CompletableFuture<EvaluationResult?> =
                 (provider(args) ?: DUMMY).evaluate(args)

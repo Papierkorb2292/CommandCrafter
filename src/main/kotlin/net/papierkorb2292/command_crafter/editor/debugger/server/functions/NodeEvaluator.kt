@@ -35,8 +35,8 @@ import net.minecraft.world.scores.ScoreHolder
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EditorDebugConnection
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider.Companion.withAlternativeForNull
-import net.papierkorb2292.command_crafter.editor.debugger.helper.HoverCursorContainer
 import net.papierkorb2292.command_crafter.editor.debugger.variables.*
+import net.papierkorb2292.command_crafter.helper.configureOutput
 import net.papierkorb2292.command_crafter.mixin.editor.CommandBoxAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.CommandNodeAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.ParseBoxResultAccessor
@@ -59,6 +59,8 @@ fun interface NodeEvaluator {
     ): EvaluationProvider
 
     companion object {
+        val NBT_PATH_HOVER_POSITION = ScopedValue.newInstance<Int>()
+
         // Specified separately instead of in one dispatcher to better handle ambiguity
         private val evaluationParsers = listOf<EvaluationParser>(
             EvaluationParser({
@@ -158,7 +160,7 @@ fun interface NodeEvaluator {
                     Vec3Argument::class.java
                 )
             ) ?: return emptyList()
-            return when(argument.type) {
+            return when(SerializableArgument.unwrapOrThrow(argument.type)) {
                 is EntityArgument -> {
                     EntityArgument.getOptionalEntities(context, argument.name).toList()
                 }
@@ -193,7 +195,7 @@ fun interface NodeEvaluator {
                     IdentifierArgument::class.java
                 )
             ) ?: return null
-            return when(argument.type) {
+            return when(SerializableArgument.unwrapOrThrow(argument.type)) {
                 is EntityArgument -> {
                     EntityDataAccessor.PROVIDER.create(argument.name).access(context)
                 }
@@ -383,9 +385,9 @@ fun interface NodeEvaluator {
                             // VSCode includes leading '.' when determining the range for hover, so skip it here
                             if(mappedCursor in context.input.indices && context.input[mappedCursor] == '.')
                                 mappedCursor++
-                            @Suppress("KotlinConstantConditions")
-                            (argumentParser as HoverCursorContainer).`command_crafter$setHoverCursor`(mappedCursor - range.start)
-                            val nbtPath = argumentParser.parse(StringReader(range.get(context.input)))
+                            val nbtPath = ScopedValue.where(NBT_PATH_HOVER_POSITION, mappedCursor).call<_, RuntimeException> {
+                                argumentParser.parse(StringReader(range.get(context.input)))
+                            }
                             val dataAccessor = getDataAccessorFromContext(argumentName, context)
                                 ?: return CompletableFuture.completedFuture(null)
                             val data = dataAccessor.data
@@ -460,9 +462,9 @@ fun interface NodeEvaluator {
                             return CompletableFuture.completedFuture(null)
                         var commandResult = CommandResult(null)
                         source.server.commands.performPrefixedCommand(
-                            source.withCallback { success, returnValue ->
+                            configureSourceOutput(source.withCallback { success, returnValue ->
                                 commandResult = CommandResult(success to returnValue)
-                            },
+                            }, args),
                             input
                         )
                         val valueReference = CommandResultValueReference(mapper, commandResult) { _ -> commandResult }
@@ -509,7 +511,7 @@ fun interface NodeEvaluator {
                 // Get the node at the cursor
                 val context = command.getContextAtCursor(cursor)
                 val node = context?.getNodeAtCursor(cursor)?.node ?: return CompletableFuture.completedFuture(null)
-                val contextWithSource = context.copyFor(source)
+                val contextWithSource = context.copyFor(configureSourceOutput(source, args))
                 val nodeEvaluator = getNodeEvaluator(node, contextWithSource)
                     .withAlternativeForNull(getExecuteConditionEvaluationProvider(contextWithSource, mapper))
 
@@ -545,6 +547,10 @@ fun interface NodeEvaluator {
 
             }
         }
+
+        // Only produce other log output when executed from the repl
+        private fun configureSourceOutput(source: CommandSourceStack, args: EvaluateArguments): CommandSourceStack =
+            source.configureOutput(args.context != EvaluateArgumentsContext.REPL)
     }
 
     class EvaluationParser(parseTreeProvider: () -> CommandNode<CommandSourceStack>, val validator: (CommandContextBuilder<ParseContext>, CommandSourceStack, String) -> Boolean = { _, _, _ -> true }) {

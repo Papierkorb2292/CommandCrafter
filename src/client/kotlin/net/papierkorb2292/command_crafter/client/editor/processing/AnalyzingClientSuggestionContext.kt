@@ -67,7 +67,7 @@ class AnalyzingClientSuggestionContext(
     override fun position(): Vec3 = clientCommandSource.position()
 
     // Also always contains advancements and registries (they're parsed by the client, and they're also synced with servers)
-    override fun holderLookups(): HolderLookup.Provider = clientCommandSource.holderLookups()
+    override fun holderLookups(): HolderLookup.Provider = registries
 
     override fun suggestObjectiveNames(context: CommandContext<*>, builder: SuggestionsBuilder): CompletableFuture<Suggestions> =
         clientCommandSource.suggestObjectiveNames(context, builder)

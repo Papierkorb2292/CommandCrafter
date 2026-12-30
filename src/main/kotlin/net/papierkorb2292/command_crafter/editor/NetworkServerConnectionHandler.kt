@@ -26,6 +26,7 @@ import net.minecraft.server.permissions.Permissions
 import net.minecraft.tags.TagNetworkSerialization
 import net.papierkorb2292.command_crafter.CommandCrafter
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider
+import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider.Companion.catchUnexpectedError
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider.Companion.withAlternativeForNull
 import net.papierkorb2292.command_crafter.editor.debugger.helper.ReservedBreakpointIdStart
 import net.papierkorb2292.command_crafter.editor.debugger.server.ServerNetworkDebugConnection
@@ -294,9 +295,11 @@ object NetworkServerConnectionHandler {
                 val debugPause = serverDebugPauses[payload.pauseId] ?: return@registerAsyncServerPacketHandler
                 debugPause.actions.evaluationProvider
             }
-            evaluationProvider.withAlternativeForNull(EvaluationProvider.DUMMY).evaluate(payload.args).thenAccept { result ->
-                context.sendPacket(DebugEvaluateResponseS2CPacket(payload.requestId, result))
-            }
+            evaluationProvider.withAlternativeForNull(EvaluationProvider.DUMMY)
+                .catchUnexpectedError()
+                .evaluate(payload.args).thenAccept { result ->
+                    context.sendPacket(DebugEvaluateResponseS2CPacket(payload.requestId, result))
+                }
         }
         registerAsyncServerPacketHandler(ContextCompletionRequestC2SPacket.ID) { payload, context ->
             if(!isPlayerAllowedConnection(context.player)) return@registerAsyncServerPacketHandler

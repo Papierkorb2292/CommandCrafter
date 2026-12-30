@@ -5,9 +5,11 @@ import com.mojang.datafixers.util.Pair
 import com.mojang.serialization.Codec
 import com.mojang.serialization.DataResult
 import com.mojang.serialization.DynamicOps
+import net.minecraft.commands.CommandSourceStack
 import net.minecraft.core.RegistryAccess
 import net.minecraft.server.MinecraftServer
 import net.papierkorb2292.command_crafter.editor.processing.codecmod.ExtraDecoderBehavior
+import net.papierkorb2292.command_crafter.mixin.editor.debugger.CommandSourceStackAccessor
 import java.lang.reflect.Type
 import java.util.*
 import java.util.concurrent.Semaphore
@@ -167,3 +169,19 @@ fun <TParent: Any, TChild : TParent> Optional<TChild>.cast(): Optional<TParent> 
 // Can be cast to this type, because that is the value assigned in the ReloadableServerResources constructor
 val MinecraftServer.lootRegistries: RegistryAccess
     get() = reloadableRegistries().lookup() as RegistryAccess
+
+fun CommandSourceStack.configureOutput(silent: Boolean) = CommandSourceStackAccessor.callInit(
+    (this as CommandSourceStackAccessor).source,
+    position,
+    rotation,
+    level,
+    permissions(),
+    (this as CommandSourceStackAccessor).namesProvider,
+    server,
+    entity,
+    silent,
+    callback(),
+    anchor,
+    signingContext,
+    chatMessageChainer
+)
