@@ -104,7 +104,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
             runUpdateCallbacks()
         } else if(changeType == FileChangeType.Created && createdStats!!.type.hasFlag(FileType.FILE)) {
             addAnalyzingFuture(startTrackingWorkspaceFile(uri, parsedUri))
-        } else if(changeType == FileChangeType.Changed && createdStats!!.type.hasFlag(FileType.FILE)) {
+        } else if(changeType == FileChangeType.Changed) {
             val info = workspaceFiles[uri]
             if(info != null) {
                 addAnalyzingFuture(languageServer.getFileContent(uri).thenComposeAsync { content ->
