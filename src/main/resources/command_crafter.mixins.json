@@ -29,6 +29,7 @@
     "editor.debugger.BuildContextsMixin",
     "editor.debugger.CallFunctionMixin",
     "editor.debugger.CommandsMixin",
+    "editor.debugger.CommandSourceStackAccessor",
     "editor.debugger.CommandSourceStackMixin",
     "editor.debugger.ContextChainAccessor",
     "editor.debugger.ContextChainMixin",

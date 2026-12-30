@@ -36,6 +36,7 @@ import net.papierkorb2292.command_crafter.editor.debugger.helper.EditorDebugConn
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider
 import net.papierkorb2292.command_crafter.editor.debugger.helper.EvaluationProvider.Companion.withAlternativeForNull
 import net.papierkorb2292.command_crafter.editor.debugger.variables.*
+import net.papierkorb2292.command_crafter.helper.configureOutput
 import net.papierkorb2292.command_crafter.mixin.editor.CommandBoxAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.CommandNodeAccessor
 import net.papierkorb2292.command_crafter.mixin.parser.ParseBoxResultAccessor
@@ -461,9 +462,9 @@ fun interface NodeEvaluator {
                             return CompletableFuture.completedFuture(null)
                         var commandResult = CommandResult(null)
                         source.server.commands.performPrefixedCommand(
-                            source.withCallback { success, returnValue ->
+                            configureSourceOutput(source.withCallback { success, returnValue ->
                                 commandResult = CommandResult(success to returnValue)
-                            },
+                            }, args),
                             input
                         )
                         val valueReference = CommandResultValueReference(mapper, commandResult) { _ -> commandResult }
@@ -510,7 +511,7 @@ fun interface NodeEvaluator {
                 // Get the node at the cursor
                 val context = command.getContextAtCursor(cursor)
                 val node = context?.getNodeAtCursor(cursor)?.node ?: return CompletableFuture.completedFuture(null)
-                val contextWithSource = context.copyFor(source)
+                val contextWithSource = context.copyFor(configureSourceOutput(source, args))
                 val nodeEvaluator = getNodeEvaluator(node, contextWithSource)
                     .withAlternativeForNull(getExecuteConditionEvaluationProvider(contextWithSource, mapper))
 
@@ -546,6 +547,10 @@ fun interface NodeEvaluator {
 
             }
         }
+
+        // Only produce other log output when executed from the repl
+        private fun configureSourceOutput(source: CommandSourceStack, args: EvaluateArguments): CommandSourceStack =
+            source.configureOutput(args.context != EvaluateArgumentsContext.REPL)
     }
 
     class EvaluationParser(parseTreeProvider: () -> CommandNode<CommandSourceStack>, val validator: (CommandContextBuilder<ParseContext>, CommandSourceStack, String) -> Boolean = { _, _, _ -> true }) {
