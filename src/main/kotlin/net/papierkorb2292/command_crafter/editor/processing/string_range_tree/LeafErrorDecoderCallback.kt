@@ -242,6 +242,8 @@ class LeafErrorDecoderCallback<TNode : Any>(
                     ExtraDecoderBehavior.MAP_LIKE_NODE_GETTER.get().value = input
                 return map.entries()
             }
+
+            override fun toString() = map.toString()
         } as MapLike<TNode> }
         override fun getMapValues(input: TNode) = onNodeAccess(input, delegate.getMapValues(input))
         override fun getMapEntries(input: TNode) = onNodeAccess(input, delegate.getMapEntries(input))
