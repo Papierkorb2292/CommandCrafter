@@ -208,7 +208,7 @@ class AnalyzingDynamicOps<TNode: Any> private constructor(
         return delegate.getStringValue(input)
     }
 
-    val placeholderChildrenMap = mutableMapOf<TNode, TNode>()
+    val placeholderChildrenMap = IdentityHashMap<TNode, TNode>()
 
     private fun insertContainerPlaceholder(container: TNode, placeholder: TNode): Boolean {
         if(container in placeholderChildrenMap.values) return false
