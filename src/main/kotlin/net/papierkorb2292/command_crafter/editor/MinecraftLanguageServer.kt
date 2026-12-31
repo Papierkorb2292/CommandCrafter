@@ -280,6 +280,10 @@ class MinecraftLanguageServer(minecraftServer: MinecraftServerConnection, val mi
         workspaceManager.scanWorkspaceForPacks()
     }
 
+    private var prevProgressId = 0
+
+    fun getNextProgressId(): Int = ++prevProgressId
+
     override fun shutdown(): CompletableFuture<Any> {
         running = false
         return CompletableFuture.completedFuture(null)

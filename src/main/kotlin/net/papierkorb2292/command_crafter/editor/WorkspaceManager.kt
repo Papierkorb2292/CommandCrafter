@@ -33,6 +33,8 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
     // Should only be modified with a lock on 'this'. Note that 'this' should be locked before locking the symbol manager, to avoid deadlocks.
     private var dirtyWorkspaceFiles = mutableSetOf<String>()
 
+    private val analyzingFileProgressTracker = FileAnalyzingProgressTracker(languageServer)
+
     val processingExecutor: ExecutorService = Executors.newSingleThreadExecutor(trackingThreadFactory)
     var finishedWorkspaceScan: Boolean = false
         private set
@@ -241,6 +243,7 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                 symbol.getAnyWorkspaceDocInfo(uri) // Returns a mutable copy
             } ?: throw IllegalArgumentException("Couldn't find symbol of file in analyzeContent")
 
+            analyzingFileProgressTracker.onAnalyzeStart(uri)
             MinecraftLanguageServer.workspaceAnalyzingScheduler.schedule({ timer ->
                 val startTime = Util.getMillis()
                 val stopInfo = StopInfo(cancellableFuture, timer)
@@ -250,6 +253,9 @@ class WorkspaceManager(private val languageServer: MinecraftLanguageServer) {
                     val interrupted = timer.shouldStop()
                     if(interrupted)
                         return@schedule false
+
+                    // Decrement counter only when task completes successfully (not when canceled through the timer, since it will be rerun)
+                    analyzingFileProgressTracker.onAnalyzeEnd(uri)
 
                     // Discard analyzing result if the task was canceled
                     if(!cancellableFuture.isDone) {
