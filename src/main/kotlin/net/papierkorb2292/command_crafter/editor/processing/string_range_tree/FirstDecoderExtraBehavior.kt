@@ -48,6 +48,9 @@ class FirstDecoderExtraBehavior<TNode : Any>(val delegate: ExtraDecoderBehavior<
     override fun <TResult> decodeWithBehavior(branchBehaviorModifier: BranchBehaviorProvider.BranchBehaviorModifier, convertToWarnings: Boolean, decodeCallback: () -> TResult) =
         delegate.decodeWithBehavior(branchBehaviorModifier, convertToWarnings, decodeCallback)
 
+    override fun <TResult> decodeWithBehaviorOptionallyConvertToWarnings(branchBehaviorModifier: BranchBehaviorProvider.BranchBehaviorModifier, decodeCallback: () -> Pair<TResult, Boolean>): TResult =
+        delegate.decodeWithBehaviorOptionallyConvertToWarnings(branchBehaviorModifier, decodeCallback)
+
     override fun markErrorLateAddition(): ExtraDecoderBehavior.LateAdditionRunner =
         delegate.markErrorLateAddition()
 

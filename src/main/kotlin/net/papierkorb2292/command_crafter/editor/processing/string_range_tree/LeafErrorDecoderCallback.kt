@@ -132,6 +132,34 @@ class LeafErrorDecoderCallback<TNode : Any>(
         return result
     }
 
+    override fun <TResult> decodeWithBehaviorOptionallyConvertToWarnings(branchBehaviorModifier: BranchBehaviorProvider.BranchBehaviorModifier, decodeCallback: () -> Pair<TResult, Boolean>): TResult {
+        val prevBehavior = this.branchBehaviorProvider
+        this.branchBehaviorProvider = branchBehaviorModifier.apply(prevBehavior)
+        val prevStack = stack
+        val stackTop = prevStack.last()
+        stack = ArrayList()
+        stack += ErrorStackEntry(stackTop.node, stackTop.depth)
+        val prevLateAdditionMergers = ArrayList(lateAdditionMergers)
+        lateAdditionMergers.clear()
+        val (result, convertToWarnings) = decodeCallback()
+        val convertedEntry = stack.removeLast()
+        lateAdditionMergers.forEach { it() }
+        if(convertToWarnings)
+            convertedEntry.comittedDiagnostics.downgradeToWarnings()
+        stackTop.comittedDiagnostics.warnings += convertedEntry.comittedDiagnostics.warnings
+        stackTop.comittedDiagnostics.errors += convertedEntry.comittedDiagnostics.errors
+        for((child, childDiagnostics) in convertedEntry.childDiagnostics) {
+            if(convertToWarnings)
+                childDiagnostics.downgradeToWarnings()
+            stackTop.offerChild(child, childDiagnostics)
+        }
+        stack = prevStack
+        this.branchBehaviorProvider = prevBehavior
+        lateAdditionMergers.clear()
+        lateAdditionMergers += prevLateAdditionMergers
+        return result
+    }
+
     override fun markErrorLateAddition(): ExtraDecoderBehavior.LateAdditionRunner {
         val stackCopy = ArrayList(stack)
         val branchBehaviorCopy = branchBehaviorProvider.copy()

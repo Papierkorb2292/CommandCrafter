@@ -77,6 +77,9 @@ interface ExtraDecoderBehavior<TNode : Any> {
         fun <TNode : Any> markCompletelyAccessed(input: Dynamic<TNode>) {
             getCurrentBehavior(input.ops)?.markCompletelyAccessed(input.value)
         }
+
+        fun isPresent(): Boolean =
+            CURRENT_EXTRA_DECODER_BEHAVIOR.isBound()
     }
 
     val branchBehavior: BranchBehavior
@@ -101,6 +104,8 @@ interface ExtraDecoderBehavior<TNode : Any> {
     fun <TResult : Any> onResult(result: TResult, isPartial: Boolean, input: TNode) {}
     fun onDecodeStart(input: TNode) {}
     fun <TResult> decodeWithBehavior(branchBehaviorModifier: BranchBehaviorProvider.BranchBehaviorModifier, convertToWarnings: Boolean, decodeCallback: () -> TResult): TResult = decodeCallback()
+    fun <TResult> decodeWithBehaviorOptionallyConvertToWarnings(branchBehaviorModifier: BranchBehaviorProvider.BranchBehaviorModifier, decodeCallback: () -> kotlin.Pair<TResult, Boolean>) =
+        decodeWithBehavior(branchBehaviorModifier, false, decodeCallback).first
     fun markErrorLateAddition(): LateAdditionRunner = IDENTITY_LATE_ADDITION_RUNNER
 
     fun markCompletelyAccessed(input: TNode) {}
